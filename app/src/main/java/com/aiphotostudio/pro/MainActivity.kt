@@ -298,11 +298,11 @@ class MainActivity : Activity() {
         }
         enhanceButton.isEnabled = false
         saveButton.isEnabled = false
-        status.text = "Running Real-ESRGAN AI on this device…"
+        val useDenoise = processingSpinner.selectedItemPosition == 1
+        status.text = if (useDenoise) "Applying denoise, then running AI upscale…" else "Running Real-ESRGAN AI on this device…"
         scope.launch {
             try {
                 val result = withContext(Dispatchers.Default) {
-                    val useDenoise = processingSpinner.selectedItemPosition == 1
                     val processingInput = if (useDenoise) BasicDenoiser.apply(input) else input
                     try {
                         if (useDenoise) runOnUiThread { status.text = "Applying basic 3×3 median denoise…" }
