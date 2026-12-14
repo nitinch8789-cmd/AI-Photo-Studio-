@@ -36,6 +36,9 @@ class MainActivity : Activity() {
     private lateinit var formatSpinner: Spinner
     private lateinit var processingSpinner: Spinner
     private lateinit var upscaleSpinner: Spinner
+    private lateinit var faceDownloadButton: Button
+    private lateinit var faceRestoreButton: Button
+    @Volatile private var faceEngine: FaceRestorationEngine? = null
     private var savedResultUri: Uri? = null
     private var savedResultMime: String = "image/jpeg"
     private val model = ModelArchitecture.REAL_ESRGAN_X4PLUS
@@ -126,6 +129,24 @@ class MainActivity : Activity() {
         body.addView(processingSpinner)
         downloadButton = actionButton("Download AI Model (69 MB)") { downloadModel() }
         body.addView(downloadButton)
+        body.addView(TextView(this).apply {
+            text = "FACE RESTORATION • GFPGAN v1.4"
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            setPadding(0, 18, 0, 5)
+        })
+        body.addView(TextView(this).apply {
+            text = "Offline face repair. First-time model download: about 170 MB."
+            textSize = 12f
+            setTextColor(0xFFAAA8C5.toInt())
+        })
+        faceDownloadButton = actionButton("Download Face Model (170 MB)") { downloadFaceModel() }
+        body.addView(faceDownloadButton)
+        faceRestoreButton = actionButton("Restore Faces") { restoreFaces() }.apply {
+            setBackgroundColor(0xFF7658E8.toInt())
+            isEnabled = false
+        }
+        body.addView(faceRestoreButton)
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
             progress = 0
@@ -236,10 +257,71 @@ class MainActivity : Activity() {
 
     private fun refreshModelState() {
         val ready = ModelManager.isDownloaded(this, model)
+        val faceReady = ModelManager.isDownloaded(this, ModelArchitecture.GFPGAN_V1_4)
+        faceDownloadButton.text = if (faceReady) "Face Model Ready ✓" else "Download Face Model (170 MB)"
+        faceDownloadButton.isEnabled = !faceReady
+        faceRestoreButton.isEnabled = faceReady
         downloadButton.text = if (ready) "AI Model Ready ✓" else "Download AI Model (69 MB)"
         downloadButton.isEnabled = !ready
         enhanceButton.isEnabled = ready
         if (ready) status.text = "AI model ready. Choose a photo."
+    }
+
+    private fun downloadFaceModel() {
+        faceDownloadButton.isEnabled = false
+        progress.visibility = View.VISIBLE
+        progress.progress = 0
+        status.text = "Downloading GFPGAN face model…"
+        scope.launch {
+            try {
+                ModelManager.download(this@MainActivity, ModelArchitecture.GFPGAN_V1_4) { pct ->
+                    runOnUiThread { progress.progress = pct; status.text = "Face model download: $pct%" }
+                }
+                faceDownloadButton.text = "Face Model Ready ✓"
+                faceRestoreButton.isEnabled = true
+                status.text = "GFPGAN model downloaded and SHA-256 verified."
+            } catch (e: Exception) {
+                status.text = "Face model download failed: ${e.message}"
+                faceDownloadButton.isEnabled = true
+            } finally { progress.visibility = View.GONE }
+        }
+    }
+
+    private fun restoreFaces() {
+        val input = original ?: run { status.text = "Choose a photo first."; return }
+        if (!ModelManager.isDownloaded(this, ModelArchitecture.GFPGAN_V1_4)) {
+            status.text = "Download the face model first."; return
+        }
+        faceRestoreButton.isEnabled = false
+        enhanceButton.isEnabled = false
+        progress.visibility = View.VISIBLE
+        progress.progress = 0
+        status.text = "Detecting and restoring faces on device…"
+        scope.launch {
+            try {
+                val engine = synchronized(this@MainActivity) {
+                    faceEngine ?: FaceRestorationEngine(this@MainActivity).also { faceEngine = it }
+                }
+                val result = engine.restore(input) { pct ->
+                    runOnUiThread { progress.progress = pct; status.text = "Restoring faces: $pct%" }
+                }
+                enhanced?.recycle()
+                enhanced = result
+                preview.setImageBitmap(result)
+                compareView.before = input
+                compareView.after = result
+                compareSeek.progress = 50
+                dimensions.text = "Original: ${input.width} × ${input.height}     Face restored: ${result.width} × ${result.height}"
+                saveButton.isEnabled = true
+                status.text = "Face restoration complete. Compare and save."
+            } catch (e: Exception) {
+                status.text = "Face restoration failed: ${e.message}"
+            } finally {
+                progress.visibility = View.GONE
+                faceRestoreButton.isEnabled = true
+                enhanceButton.isEnabled = ModelManager.isDownloaded(this@MainActivity, model)
+            }
+        }
     }
 
     private fun choosePhoto() {
@@ -455,6 +537,8 @@ class MainActivity : Activity() {
         synchronized(this) {
             aiEngine?.close()
             aiEngine = null
+            faceEngine?.close()
+            faceEngine = null
         }
         super.onDestroy()
     }
