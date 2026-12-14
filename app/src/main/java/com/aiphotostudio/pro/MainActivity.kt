@@ -33,6 +33,7 @@ class MainActivity : Activity() {
     private lateinit var shareButton: Button
     private lateinit var qualityLabel: TextView
     private lateinit var qualitySeek: SeekBar
+    private lateinit var formatSpinner: Spinner
     private var savedResultUri: Uri? = null
     private var savedResultMime: String = "image/jpeg"
     private val model = ModelArchitecture.REAL_ESRGAN_X4PLUS
@@ -156,6 +157,20 @@ class MainActivity : Activity() {
             })
         }
         body.addView(qualitySeek)
+        body.addView(TextView(this).apply {
+            text = "SAVE FORMAT"
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            setPadding(2, 12, 2, 4)
+        })
+        formatSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                listOf("JPEG", "PNG")
+            )
+        }
+        body.addView(formatSpinner)
         shareButton = actionButton("Share HD Result") { shareResult() }.apply {
             isEnabled = false
         }
