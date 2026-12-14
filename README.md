@@ -1,19 +1,29 @@
 # AI Photo Studio Pro
 
-Android Kotlin application for online AI photo restoration and upscaling.
+Android Kotlin photo enhancer with on-device Real-ESRGAN x4 super-resolution.
 
-## Android features
+## Current features
 - AMOLED dark interface
-- Device photo picker
-- Face Restoration / HD Upscale / Denoise mode selection
-- HTTPS image upload to an AI backend
-- Before/after preview toggle
-- Save enhanced JPEG to Pictures/AI Photo Studio Pro
+- Select a photo from the device
+- Download the Real-ESRGAN x4+ ONNX model on first use (about 68.6 MB)
+- Verify the model with SHA-256 before loading it
+- Run tiled ONNX inference locally on the Android device
+- Before/after preview
+- Save enhanced JPEGs to Pictures/AI Photo Studio Pro
 
-## Build APK
-Open the project in Android Studio or use GitHub Actions. The workflow builds a debug APK and uploads it as an artifact.
+## Privacy and cost
+After the model is downloaded, photo inference runs on-device. Photos are not uploaded to a hosted AI service. There is no subscription or paid hosting requirement. The first model download requires an internet connection and about 69 MB of data.
 
-## Backend API contract
-The app sends POST to an HTTPS URL ending in /enhance with raw JPEG bytes and Content-Type: application/octet-stream. It sets X-Enhance-Mode to face, upscale, or denoise. The server must return JPEG or PNG bytes.
+The current model is a general 4x super-resolution model. It is not a dedicated face restoration model.
 
-The app does not include a hosted AI model. Deploy the backend separately. Free hosting can sleep, have quotas, and process slowly. Do not embed shared API credentials in a public APK.
+## Model attribution
+Real-ESRGAN model weights are provided by the PixelClarity Android model release and are based on Real-ESRGAN. The model is distributed under the license terms indicated by its upstream project (BSD 3-Clause). See:
+- https://github.com/Parasaran-Python/pixelclarity-android
+- https://github.com/xinntao/Real-ESRGAN
+
+## Build
+GitHub Actions builds debug and signed release APKs. Signed releases require the repository Actions secrets:
+- ANDROID_KEYSTORE_BASE64
+- ANDROID_KEYSTORE_PASSWORD
+- ANDROID_KEY_ALIAS
+- ANDROID_KEY_PASSWORD
