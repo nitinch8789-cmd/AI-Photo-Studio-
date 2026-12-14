@@ -38,6 +38,7 @@ class MainActivity : Activity() {
     private var savedResultUri: Uri? = null
     private var savedResultMime: String = "image/jpeg"
     private val model = ModelArchitecture.REAL_ESRGAN_X4PLUS
+    @Volatile private var aiEngine: RealESRGANEngine? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -306,10 +307,11 @@ class MainActivity : Activity() {
                     val processingInput = if (useDenoise) BasicDenoiser.apply(input) else input
                     try {
                         if (useDenoise) runOnUiThread { status.text = "Applying basic 3×3 median denoise…" }
-                        RealESRGANEngine(this@MainActivity).use { engine ->
-                            engine.upscale(processingInput) { pct ->
-                                runOnUiThread { status.text = "AI upscaling: $pct%" }
-                            }
+                        val engine = synchronized(this@MainActivity) {
+                            aiEngine ?: RealESRGANEngine(this@MainActivity).also { aiEngine = it }
+                        }
+                        engine.upscale(processingInput) { pct ->
+                            runOnUiThread { status.text = "AI upscaling: $pct%" }
                         }
                     } finally {
                         if (processingInput !== input && !processingInput.isRecycled) processingInput.recycle()
@@ -419,6 +421,10 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         scope.cancel()
+        synchronized(this) {
+            aiEngine?.close()
+            aiEngine = null
+        }
         super.onDestroy()
     }
 }
