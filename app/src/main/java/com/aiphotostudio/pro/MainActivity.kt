@@ -35,6 +35,7 @@ class MainActivity : Activity() {
     private lateinit var qualitySeek: SeekBar
     private lateinit var formatSpinner: Spinner
     private lateinit var processingSpinner: Spinner
+    private lateinit var upscaleSpinner: Spinner
     private var savedResultUri: Uri? = null
     private var savedResultMime: String = "image/jpeg"
     private val model = ModelArchitecture.REAL_ESRGAN_X4PLUS
@@ -84,7 +85,7 @@ class MainActivity : Activity() {
         }
         body.addView(dimensions)
         body.addView(TextView(this).apply {
-            text = "AI Photo Enhancement • 4× Upscale"
+            text = "AI Photo Enhancement • 2× / 4× Upscale"
             textSize = 17f
             setTextColor(Color.WHITE)
             setPadding(0, 14, 0, 8)
@@ -100,6 +101,21 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE)
             setPadding(2, 14, 2, 4)
         })
+        upscaleSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                listOf("Quick AI • 2× (recommended)", "Maximum AI • 4×")
+            )
+            setSelection(0)
+        }
+        body.addView(TextView(this).apply {
+            text = "OUTPUT SCALE"
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            setPadding(2, 12, 2, 4)
+        })
+        body.addView(upscaleSpinner)
         processingSpinner = Spinner(this).apply {
             adapter = ArrayAdapter(
                 this@MainActivity,
@@ -116,7 +132,7 @@ class MainActivity : Activity() {
             visibility = View.GONE
         }
         body.addView(progress, LinearLayout.LayoutParams(-1, 10))
-        enhanceButton = actionButton("Enhance Photo • 4×") { enhance() }.apply {
+        enhanceButton = actionButton("Enhance Photo • 2×") { enhance() }.apply {
             setBackgroundColor(0xFF7658E8.toInt())
         }
         body.addView(enhanceButton)
@@ -300,7 +316,8 @@ class MainActivity : Activity() {
         enhanceButton.isEnabled = false
         saveButton.isEnabled = false
         val useDenoise = processingSpinner.selectedItemPosition == 1
-        status.text = if (useDenoise) "Applying denoise, then running AI upscale…" else "Running Real-ESRGAN AI on this device…"
+        val outputScale = if (upscaleSpinner.selectedItemPosition == 0) 2 else 4
+        status.text = if (useDenoise) "Applying denoise, then running AI " + outputScale + "× upscale…" else "Running Real-ESRGAN AI " + outputScale + "× on this device…"
         scope.launch {
             try {
                 val result = withContext(Dispatchers.Default) {
@@ -310,7 +327,7 @@ class MainActivity : Activity() {
                         val engine = synchronized(this@MainActivity) {
                             aiEngine ?: RealESRGANEngine(this@MainActivity).also { aiEngine = it }
                         }
-                        engine.upscale(processingInput) { pct ->
+                        engine.upscale(processingInput, outputScale) { pct ->
                             runOnUiThread { status.text = "AI upscaling: $pct%" }
                         }
                     } finally {
@@ -325,7 +342,7 @@ class MainActivity : Activity() {
                 compareSeek.progress = 50
                 dimensions.text = "Original: ${input.width} × ${input.height}     Enhanced: ${result.width} × ${result.height}"
                 saveButton.isEnabled = true
-                status.text = "AI enhancement complete (4×). Compare and save your result."
+                status.text = "AI enhancement complete (" + outputScale + "×). Compare and save your result."
             } catch (e: Exception) {
                 status.text = "AI enhancement failed: ${e.message}"
             } finally {
