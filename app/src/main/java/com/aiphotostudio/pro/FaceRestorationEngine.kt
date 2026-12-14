@@ -29,7 +29,7 @@ class FaceRestorationEngine(context: Context) : AutoCloseable {
 
     init {
         val options = OrtSession.SessionOptions().apply {
-            setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL)
+            setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
             setIntraOpNumThreads(max(2, min(4, Runtime.getRuntime().availableProcessors())))
         }
         session = env.createSession(ModelManager.modelFile(context, ModelArchitecture.GFPGAN_V1_4).absolutePath, options)
@@ -85,7 +85,7 @@ class FaceRestorationEngine(context: Context) : AutoCloseable {
         val tensor = OnnxTensor.createTensor(env, fb, longArrayOf(1, 3, 512, 512))
         tensor.use {
             session.run(mapOf(session.inputNames.first() to it)).use { result ->
-                val outTensor = result[session.outputNames.first()].value as? OnnxTensor
+                val outTensor = result[0].value as? OnnxTensor
                     ?: throw IllegalStateException("Unsupported GFPGAN output")
                 val out = outTensor.floatBuffer
                 val pixels = IntArray(plane)
