@@ -42,6 +42,7 @@ class RealESRGANEngine(context: Context) : AutoCloseable {
         val tilesY = ceil(inferenceInput.height.toDouble() / tileSize).toInt()
         val total = tilesX * tilesY
         var done = 0
+        var lastReportedPercent = -1
 
         try {
             for (ty in 0 until tilesY) {
@@ -117,7 +118,11 @@ class RealESRGANEngine(context: Context) : AutoCloseable {
                         }
                     }
                     done++
-                    onProgress((done * 100) / total)
+                    val percent = (done * 100) / total
+                    if (percent != lastReportedPercent) {
+                        lastReportedPercent = percent
+                        onProgress(percent)
+                    }
                 }
             }
             return output
