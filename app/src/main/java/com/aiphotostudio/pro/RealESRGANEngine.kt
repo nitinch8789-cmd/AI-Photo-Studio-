@@ -22,7 +22,7 @@ class RealESRGANEngine(context: Context) : AutoCloseable {
         val options = OrtSession.SessionOptions().apply {
             setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
             setIntraOpNumThreads(max(2, min(4, Runtime.getRuntime().availableProcessors())))
-            try { addNnapi() } catch (_: Exception) { }
+            // Keep inference on the optimized CPU execution path. NNAPI can add\n            // fallback and synchronization overhead on devices where this graph\n            // is not fully supported.
         }
         session = env.createSession(ModelManager.modelFile(context, ModelArchitecture.REAL_ESRGAN_X4PLUS).absolutePath, options)
     }
