@@ -1,0 +1,107 @@
+package com.aiphotostudio.pro
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
+import ai.onnxruntime.OnnxTensor
+import ai.onnxruntime.OrtEnvironment
+import ai.onnxruntime.OrtSession
+import kotlinx.coroutines.ensureActive
+import kotlin.coroutines.coroutineContext
+import java.nio.FloatBuffer
+import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+class RealESRGANEngine(context: Context) : AutoCloseable {
+    private val env = OrtEnvironment.getEnvironment()
+    private val session: OrtSession
+
+    init {
+        val options = OrtSession.SessionOptions().apply {
+            setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+            setIntraOpNumThreads(max(2, min(4, Runtime.getRuntime().availableProcessors())))
+            try { addNnapi() } catch (_: Exception) { }
+        }
+        session = env.createSession(ModelManager.modelFile(context, ModelArchitecture.REAL_ESRGAN_X4PLUS).absolutePath, options)
+    }
+
+    suspend fun upscale(input: Bitmap, onProgress: (Int) -> Unit): Bitmap {
+        val scale = 4
+        val output = Bitmap.createBitmap(input.width * scale, input.height * scale, Bitmap.Config.ARGB_8888)
+        val tileSize = 128
+        val pad = 10
+        val tilesX = ceil(input.width.toDouble() / tileSize).toInt()
+        val tilesY = ceil(input.height.toDouble() / tileSize).toInt()
+        val total = tilesX * tilesY
+        var done = 0
+
+        try {
+            for (ty in 0 until tilesY) {
+                for (tx in 0 until tilesX) {
+                    coroutineContext.ensureActive()
+                    val sx = tx * tileSize
+                    val sy = ty * tileSize
+                    val ex = min(sx + tileSize, input.width)
+                    val ey = min(sy + tileSize, input.height)
+                    val px = max(0, sx - pad)
+                    val py = max(0, sy - pad)
+                    val qx = min(input.width, ex + pad)
+                    val qy = min(input.height, ey + pad)
+                    val w = qx - px
+                    val h = qy - py
+                    val pixels = IntArray(w * h)
+                    input.getPixels(pixels, 0, w, px, py, w, h)
+                    val plane = w * h
+                    val fb = FloatBuffer.allocate(3 * plane)
+                    for (i in 0 until plane) {
+                        val c = pixels[i]
+                        fb.put(i, ((c shr 16) and 255) / 255f)
+                        fb.put(plane + i, ((c shr 8) and 255) / 255f)
+                        fb.put(2 * plane + i, (c and 255) / 255f)
+                    }
+                    fb.rewind()
+                    val tensor = OnnxTensor.createTensor(env, fb, longArrayOf(1, 3, h.toLong(), w.toLong()))
+                    tensor.use {
+                        val results = session.run(mapOf("input" to it))
+                        results.use { result ->
+                            val out = result[0].value as? OnnxTensor
+                                ?: throw IllegalStateException("Unexpected AI model output")
+                            val buf = out.floatBuffer
+                            val ow = w * scale
+                            val cropW = (ex - sx) * scale
+                            val cropH = (ey - sy) * scale
+                            val ox = (sx - px) * scale
+                            val oy = (sy - py) * scale
+                            val crop = IntArray(cropW * cropH)
+                            val outPlane = ow * h * scale
+                            for (row in 0 until cropH) {
+                                val srcRow = oy + row
+                                for (col in 0 until cropW) {
+                                    val idx = srcRow * ow + ox + col
+                                    val rr = (buf.get(idx).coerceIn(0f, 1f) * 255).roundToInt()
+                                    val gg = (buf.get(outPlane + idx).coerceIn(0f, 1f) * 255).roundToInt()
+                                    val bb = (buf.get(2 * outPlane + idx).coerceIn(0f, 1f) * 255).roundToInt()
+                                    crop[row * cropW + col] = Color.rgb(rr, gg, bb)
+                                }
+                            }
+                            output.setPixels(crop, 0, cropW, sx * scale, sy * scale, cropW, cropH)
+                        }
+                    }
+                    done++
+                    onProgress((done * 100) / total)
+                }
+            }
+            return output
+        } catch (e: Exception) {
+            output.recycle()
+            throw e
+        }
+    }
+
+    override fun close() {
+        session.close()
+        env.close()
+    }
+}
