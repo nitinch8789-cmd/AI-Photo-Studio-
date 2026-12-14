@@ -27,13 +27,19 @@ class RealESRGANEngine(context: Context) : AutoCloseable {
         session = env.createSession(ModelManager.modelFile(context, ModelArchitecture.REAL_ESRGAN_X4PLUS).absolutePath, options)
     }
 
-    suspend fun upscale(input: Bitmap, onProgress: (Int) -> Unit): Bitmap {
+    suspend fun upscale(input: Bitmap, outputScale: Int = 4, onProgress: (Int) -> Unit): Bitmap {
+        require(outputScale == 2 || outputScale == 4) { "Output scale must be 2× or 4×" }
+        // The bundled network is x4. For 2x output, feed it a half-resolution
+        // image to reduce inference pixels to about one quarter.
+        val inferenceInput = if (outputScale == 2) {
+            Bitmap.createScaledBitmap(input, max(1, input.width / 2), max(1, input.height / 2), true)
+        } else input
         val scale = 4
-        val output = Bitmap.createBitmap(input.width * scale, input.height * scale, Bitmap.Config.ARGB_8888)
-        val tileSize = 128
-        val pad = 10
-        val tilesX = ceil(input.width.toDouble() / tileSize).toInt()
-        val tilesY = ceil(input.height.toDouble() / tileSize).toInt()
+        val output = Bitmap.createBitmap(inferenceInput.width * scale, inferenceInput.height * scale, Bitmap.Config.ARGB_8888)
+        val tileSize = 256
+        val pad = 16
+        val tilesX = ceil(inferenceInput.width.toDouble() / tileSize).toInt()
+        val tilesY = ceil(inferenceInput.height.toDouble() / tileSize).toInt()
         val total = tilesX * tilesY
         var done = 0
 
@@ -43,16 +49,16 @@ class RealESRGANEngine(context: Context) : AutoCloseable {
                     coroutineContext.ensureActive()
                     val sx = tx * tileSize
                     val sy = ty * tileSize
-                    val ex = min(sx + tileSize, input.width)
-                    val ey = min(sy + tileSize, input.height)
+                    val ex = min(sx + tileSize, inferenceInput.width)
+                    val ey = min(sy + tileSize, inferenceInput.height)
                     val px = max(0, sx - pad)
                     val py = max(0, sy - pad)
-                    val qx = min(input.width, ex + pad)
-                    val qy = min(input.height, ey + pad)
+                    val qx = min(inferenceInput.width, ex + pad)
+                    val qy = min(inferenceInput.height, ey + pad)
                     val w = qx - px
                     val h = qy - py
                     val pixels = IntArray(w * h)
-                    input.getPixels(pixels, 0, w, px, py, w, h)
+                    inferenceInput.getPixels(pixels, 0, w, px, py, w, h)
                     val plane = w * h
                     val fb = FloatBuffer.allocate(3 * plane)
                     for (i in 0 until plane) {
@@ -118,6 +124,8 @@ class RealESRGANEngine(context: Context) : AutoCloseable {
         } catch (e: Exception) {
             output.recycle()
             throw e
+        } finally {
+            if (inferenceInput !== input && !inferenceInput.isRecycled) inferenceInput.recycle()
         }
     }
 
