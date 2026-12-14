@@ -19,7 +19,7 @@ jobs:
       - name: Install Android SDK packages
         shell: bash
         run: |
-          set -euxo pipefail
+          set -eux
           echo "ANDROID_HOME=$ANDROID_HOME"
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
           test -x "$SDKMANAGER"
