@@ -338,21 +338,33 @@ class MainActivity : Activity() {
     private fun saveResult() {
         val bitmap = enhanced ?: run { status.text = "Enhance a photo first."; return }
         try {
+            val png = formatSpinner.selectedItemPosition == 1
+            val extension = if (png) "png" else "jpg"
+            val mime = if (png) "image/png" else "image/jpeg"
             val values = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, "AI_Studio_${System.currentTimeMillis()}.jpg")
-                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                put(MediaStore.Images.Media.DISPLAY_NAME, "AI_Studio_${System.currentTimeMillis()}.$extension")
+                put(MediaStore.Images.Media.MIME_TYPE, mime)
                 put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/AI Photo Studio Pro")
             }
             val uri: Uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
                 ?: throw IllegalStateException("Gallery save failed")
-            val saved = contentResolver.openOutputStream(uri)?.use {
-                bitmap.compress(Bitmap.CompressFormat.JPEG, 85 + qualitySeek.progress, it)
-            } ?: false
-            if (!saved) throw IOException("Could not write image")
+            try {
+                val saved = contentResolver.openOutputStream(uri)?.use {
+                    bitmap.compress(
+                        if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG,
+                        if (png) 100 else 85 + qualitySeek.progress,
+                        it
+                    )
+                } ?: false
+                if (!saved) throw IOException("Could not write image")
+            } catch (e: Exception) {
+                contentResolver.delete(uri, null, null)
+                throw e
+            }
             savedResultUri = uri
             savedResultMime = mime
             shareButton.isEnabled = true
-            status.text = "Saved HD photo to Pictures/AI Photo Studio Pro."
+            status.text = "Saved HD $extension photo to Pictures/AI Photo Studio Pro."
         } catch (e: Exception) {
             status.text = "Save failed: ${e.message}"
         }
