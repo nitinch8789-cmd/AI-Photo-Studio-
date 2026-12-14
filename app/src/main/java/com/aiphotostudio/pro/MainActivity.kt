@@ -7,6 +7,8 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.Matrix
+import androidx.exifinterface.media.ExifInterface
 import android.net.Uri
 import android.provider.MediaStore
 import android.content.ContentValues
@@ -29,6 +31,8 @@ class MainActivity : Activity() {
     private lateinit var enhanceButton: Button
     private lateinit var saveButton: Button
     private lateinit var shareButton: Button
+    private lateinit var qualityLabel: TextView
+    private lateinit var qualitySeek: SeekBar
     private var savedResultUri: Uri? = null
     private val model = ModelArchitecture.REAL_ESRGAN_X4PLUS
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -127,7 +131,30 @@ class MainActivity : Activity() {
             setBackgroundColor(0xFF7658E8.toInt())
             isEnabled = false
         }
-        body.addView(saveButton)
+        body.addView(TextView(this).apply {
+            text = "JPEG SAVE QUALITY"
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            setPadding(2, 16, 2, 4)
+        })
+        qualityLabel = TextView(this).apply {
+            text = "Quality: 96%"
+            textSize = 12f
+            setTextColor(0xFFB8BCD0.toInt())
+        }
+        body.addView(qualityLabel)
+        qualitySeek = SeekBar(this).apply {
+            max = 15
+            progress = 11
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) {
+                    qualityLabel.text = "Quality: ${85 + value}%"
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        }
+        body.addView(qualitySeek)
         shareButton = actionButton("Share HD Result") { shareResult() }.apply {
             isEnabled = false
         }
@@ -177,9 +204,18 @@ class MainActivity : Activity() {
                 var sample = 1
                 while (maxSide / sample > 1280) sample *= 2
                 val options = BitmapFactory.Options().apply { inSampleSize = sample }
-                val loaded = contentResolver.openInputStream(uri)?.use {
+                var loaded = contentResolver.openInputStream(uri)?.use {
                     BitmapFactory.decodeStream(it, null, options)
                 } ?: throw IOException("Unable to read selected photo")
+                val rotation = contentResolver.openInputStream(uri)?.use {
+                    ExifInterface(it).rotationDegrees
+                } ?: 0
+                if (rotation != 0) {
+                    val matrix = Matrix().apply { postRotate(rotation.toFloat()) }
+                    val oriented = Bitmap.createBitmap(loaded, 0, 0, loaded.width, loaded.height, matrix, true)
+                    if (oriented !== loaded) loaded.recycle()
+                    loaded = oriented
+                }
                 original?.recycle()
                 enhanced?.recycle()
                 original = loaded
@@ -309,7 +345,7 @@ class MainActivity : Activity() {
             val uri: Uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
                 ?: throw IllegalStateException("Gallery save failed")
             val saved = contentResolver.openOutputStream(uri)?.use {
-                bitmap.compress(Bitmap.CompressFormat.JPEG, 96, it)
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 85 + qualitySeek.progress, it)
             } ?: false
             if (!saved) throw IOException("Could not write image")
             savedResultUri = uri
