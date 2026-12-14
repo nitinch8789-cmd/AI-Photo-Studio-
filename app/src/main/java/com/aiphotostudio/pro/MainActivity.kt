@@ -179,9 +179,9 @@ class MainActivity : Activity() {
             try {
                 val result = withContext(Dispatchers.Default) {
                     RealESRGANEngine(this@MainActivity).use { engine ->
-                        runBlocking { engine.upscale(input) { pct ->
+                        engine.upscale(input) { pct ->
                             runOnUiThread { status.text = "AI enhancement: $pct%" }
-                        } }
+                        }
                     }
                 }
                 enhanced?.recycle()
