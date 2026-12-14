@@ -66,9 +66,7 @@ class RealESRGANEngine(context: Context) : AutoCloseable {
                     tensor.use {
                         val results = session.run(mapOf("input" to it))
                         results.use { result ->
-                            val out = result[0].value as? OnnxTensor
-                                ?: throw IllegalStateException("Unexpected AI model output")
-                            val buf = out.floatBuffer
+                            val outputValue = result[0].value
                             val ow = w * scale
                             val cropW = (ex - sx) * scale
                             val cropH = (ey - sy) * scale
@@ -76,15 +74,38 @@ class RealESRGANEngine(context: Context) : AutoCloseable {
                             val oy = (sy - py) * scale
                             val crop = IntArray(cropW * cropH)
                             val outPlane = ow * h * scale
-                            for (row in 0 until cropH) {
-                                val srcRow = oy + row
-                                for (col in 0 until cropW) {
-                                    val idx = srcRow * ow + ox + col
-                                    val rr = (buf.get(idx).coerceIn(0f, 1f) * 255).roundToInt()
-                                    val gg = (buf.get(outPlane + idx).coerceIn(0f, 1f) * 255).roundToInt()
-                                    val bb = (buf.get(2 * outPlane + idx).coerceIn(0f, 1f) * 255).roundToInt()
-                                    crop[row * cropW + col] = Color.rgb(rr, gg, bb)
+                            when (outputValue) {
+                                is OnnxTensor -> {
+                                    val buf = outputValue.floatBuffer
+                                    for (row in 0 until cropH) {
+                                        val srcRow = oy + row
+                                        for (col in 0 until cropW) {
+                                            val idx = srcRow * ow + ox + col
+                                            val rr = (buf.get(idx).coerceIn(0f, 1f) * 255).roundToInt()
+                                            val gg = (buf.get(outPlane + idx).coerceIn(0f, 1f) * 255).roundToInt()
+                                            val bb = (buf.get(2 * outPlane + idx).coerceIn(0f, 1f) * 255).roundToInt()
+                                            crop[row * cropW + col] = Color.rgb(rr, gg, bb)
+                                        }
+                                    }
                                 }
+                                is Array<*> -> {
+                                    @Suppress("UNCHECKED_CAST")
+                                    val arr = outputValue as Array<Array<Array<FloatArray>>>
+                                    val red = arr[0][0]
+                                    val green = arr[0][1]
+                                    val blue = arr[0][2]
+                                    for (row in 0 until cropH) {
+                                        for (col in 0 until cropW) {
+                                            val yy = oy + row
+                                            val xx = ox + col
+                                            val rr = (red[yy][xx].coerceIn(0f, 1f) * 255).roundToInt()
+                                            val gg = (green[yy][xx].coerceIn(0f, 1f) * 255).roundToInt()
+                                            val bb = (blue[yy][xx].coerceIn(0f, 1f) * 255).roundToInt()
+                                            crop[row * cropW + col] = Color.rgb(rr, gg, bb)
+                                        }
+                                    }
+                                }
+                                else -> throw IllegalStateException("Unsupported AI model output: ${outputValue?.javaClass}")
                             }
                             output.setPixels(crop, 0, cropW, sx * scale, sy * scale, cropW, cropH)
                         }
