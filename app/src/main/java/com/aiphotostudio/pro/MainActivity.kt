@@ -34,6 +34,7 @@ class MainActivity : Activity() {
     private lateinit var qualityLabel: TextView
     private lateinit var qualitySeek: SeekBar
     private lateinit var formatSpinner: Spinner
+    private lateinit var processingSpinner: Spinner
     private var savedResultUri: Uri? = null
     private var savedResultMime: String = "image/jpeg"
     private val model = ModelArchitecture.REAL_ESRGAN_X4PLUS
@@ -92,6 +93,20 @@ class MainActivity : Activity() {
             textSize = 12f
             setTextColor(0xFFAAA8C5.toInt())
         })
+        body.addView(TextView(this).apply {
+            text = "PROCESSING MODE"
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            setPadding(2, 14, 2, 4)
+        })
+        processingSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                listOf("AI Upscale • 4×", "Basic Denoise + AI Upscale • 4×")
+            )
+        }
+        body.addView(processingSpinner)
         downloadButton = actionButton("Download AI Model (69 MB)") { downloadModel() }
         body.addView(downloadButton)
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -287,10 +302,17 @@ class MainActivity : Activity() {
         scope.launch {
             try {
                 val result = withContext(Dispatchers.Default) {
-                    RealESRGANEngine(this@MainActivity).use { engine ->
-                        engine.upscale(input) { pct ->
-                            runOnUiThread { status.text = "AI enhancement: $pct%" }
+                    val useDenoise = processingSpinner.selectedItemPosition == 1
+                    val processingInput = if (useDenoise) BasicDenoiser.apply(input) else input
+                    try {
+                        if (useDenoise) runOnUiThread { status.text = "Applying basic 3×3 median denoise…" }
+                        RealESRGANEngine(this@MainActivity).use { engine ->
+                            engine.upscale(processingInput) { pct ->
+                                runOnUiThread { status.text = "AI upscaling: $pct%" }
+                            }
                         }
+                    } finally {
+                        if (processingInput !== input && !processingInput.isRecycled) processingInput.recycle()
                     }
                 }
                 enhanced?.recycle()
