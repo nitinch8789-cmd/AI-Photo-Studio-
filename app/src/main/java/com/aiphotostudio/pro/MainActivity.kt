@@ -120,7 +120,7 @@ class MainActivity : Activity() {
             adapter = ArrayAdapter(
                 this@MainActivity,
                 android.R.layout.simple_spinner_dropdown_item,
-                listOf("AI Upscale • 4×", "Basic Denoise + AI Upscale • 4×")
+                listOf("AI Upscale", "Basic Denoise + AI Upscale (slower)")
             )
         }
         body.addView(processingSpinner)
@@ -136,6 +136,12 @@ class MainActivity : Activity() {
             setBackgroundColor(0xFF7658E8.toInt())
         }
         body.addView(enhanceButton)
+        upscaleSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                enhanceButton.text = if (position == 0) "Enhance Photo • 2×" else "Enhance Photo • 4×"
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
 
         body.addView(TextView(this).apply {
             text = "BEFORE / AFTER COMPARISON"
@@ -314,7 +320,11 @@ class MainActivity : Activity() {
             return
         }
         enhanceButton.isEnabled = false
+        upscaleSpinner.isEnabled = false
+        processingSpinner.isEnabled = false
         saveButton.isEnabled = false
+        progress.visibility = View.VISIBLE
+        progress.progress = 0
         val useDenoise = processingSpinner.selectedItemPosition == 1
         val outputScale = if (upscaleSpinner.selectedItemPosition == 0) 2 else 4
         status.text = if (useDenoise) "Applying denoise, then running AI " + outputScale + "× upscale…" else "Running Real-ESRGAN AI " + outputScale + "× on this device…"
@@ -328,7 +338,7 @@ class MainActivity : Activity() {
                             aiEngine ?: RealESRGANEngine(this@MainActivity).also { aiEngine = it }
                         }
                         engine.upscale(processingInput, outputScale) { pct ->
-                            runOnUiThread { status.text = "AI upscaling: $pct%" }
+                            runOnUiThread { progress.progress = pct; status.text = "AI upscaling: $pct%" }
                         }
                     } finally {
                         if (processingInput !== input && !processingInput.isRecycled) processingInput.recycle()
@@ -342,11 +352,15 @@ class MainActivity : Activity() {
                 compareSeek.progress = 50
                 dimensions.text = "Original: ${input.width} × ${input.height}     Enhanced: ${result.width} × ${result.height}"
                 saveButton.isEnabled = true
+                progress.progress = 100
                 status.text = "AI enhancement complete (" + outputScale + "×). Compare and save your result."
             } catch (e: Exception) {
                 status.text = "AI enhancement failed: ${e.message}"
             } finally {
+                progress.visibility = View.GONE
                 enhanceButton.isEnabled = true
+                upscaleSpinner.isEnabled = true
+                processingSpinner.isEnabled = true
             }
         }
     }
