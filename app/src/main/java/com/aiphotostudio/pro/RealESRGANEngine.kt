@@ -123,6 +123,6 @@ class RealESRGANEngine(context: Context) : AutoCloseable {
 
     override fun close() {
         session.close()
-        env.close()
+        // OrtEnvironment is a process-wide singleton; keep it alive for subsequent enhancements.
     }
 }
