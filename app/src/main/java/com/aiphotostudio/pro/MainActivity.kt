@@ -34,6 +34,7 @@ class MainActivity : Activity() {
     private lateinit var qualityLabel: TextView
     private lateinit var qualitySeek: SeekBar
     private var savedResultUri: Uri? = null
+    private var savedResultMime: String = "image/jpeg"
     private val model = ModelArchitecture.REAL_ESRGAN_X4PLUS
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -349,6 +350,7 @@ class MainActivity : Activity() {
             } ?: false
             if (!saved) throw IOException("Could not write image")
             savedResultUri = uri
+            savedResultMime = mime
             shareButton.isEnabled = true
             status.text = "Saved HD photo to Pictures/AI Photo Studio Pro."
         } catch (e: Exception) {
@@ -359,7 +361,7 @@ class MainActivity : Activity() {
     private fun shareResult() {
         val uri = savedResultUri ?: run { status.text = "Save the enhanced photo first."; return }
         val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "image/jpeg"
+            type = savedResultMime
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
