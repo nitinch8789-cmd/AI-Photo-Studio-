@@ -28,6 +28,8 @@ class MainActivity : Activity() {
     private lateinit var downloadButton: Button
     private lateinit var enhanceButton: Button
     private lateinit var saveButton: Button
+    private lateinit var shareButton: Button
+    private var savedResultUri: Uri? = null
     private val model = ModelArchitecture.REAL_ESRGAN_X4PLUS
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -126,6 +128,10 @@ class MainActivity : Activity() {
             isEnabled = false
         }
         body.addView(saveButton)
+        shareButton = actionButton("Share HD Result") { shareResult() }.apply {
+            isEnabled = false
+        }
+        body.addView(shareButton)
         status = TextView(this).apply {
             text = "Choose a photo to begin."
             textSize = 13f
@@ -182,6 +188,8 @@ class MainActivity : Activity() {
                 compareView.before = loaded
                 compareView.after = null
                 saveButton.isEnabled = false
+                shareButton.isEnabled = false
+                savedResultUri = null
                 dimensions.text = "Original: ${loaded.width} × ${loaded.height}     Enhanced: —"
                 status.text = "Photo selected. Tap Enhance Photo."
             } catch (e: Exception) {
@@ -304,10 +312,22 @@ class MainActivity : Activity() {
                 bitmap.compress(Bitmap.CompressFormat.JPEG, 96, it)
             } ?: false
             if (!saved) throw IOException("Could not write image")
+            savedResultUri = uri
+            shareButton.isEnabled = true
             status.text = "Saved HD photo to Pictures/AI Photo Studio Pro."
         } catch (e: Exception) {
             status.text = "Save failed: ${e.message}"
         }
+    }
+
+    private fun shareResult() {
+        val uri = savedResultUri ?: run { status.text = "Save the enhanced photo first."; return }
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "image/jpeg"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(intent, "Share enhanced photo"))
     }
 
     override fun onDestroy() {
