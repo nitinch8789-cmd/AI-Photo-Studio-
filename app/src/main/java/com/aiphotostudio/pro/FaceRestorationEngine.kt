@@ -24,7 +24,7 @@ import kotlin.coroutines.resumeWithException
 import kotlin.math.max
 import kotlin.math.min
 
-class FaceRestorationEngine(context: Context) : AutoCloseable {
+class FaceRestorationEngine(context: Context, model: ModelArchitecture = ModelArchitecture.GFPGAN_V1_4) : AutoCloseable {
     private val env = OrtEnvironment.getEnvironment()
     private val session: OrtSession
     private val detector = FaceDetection.getClient(
@@ -38,7 +38,7 @@ class FaceRestorationEngine(context: Context) : AutoCloseable {
             setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
             setIntraOpNumThreads(max(2, min(4, Runtime.getRuntime().availableProcessors())))
         }
-        session = env.createSession(ModelManager.modelFile(context, ModelArchitecture.GFPGAN_V1_4).absolutePath, options)
+        session = env.createSession(ModelManager.modelFile(context, model).absolutePath, options)
         require(session.inputNames.isNotEmpty() && session.outputNames.isNotEmpty()) { "Invalid GFPGAN model tensors" }
     }
 
