@@ -163,7 +163,15 @@ class FaceRestorationEngine(context: Context, private val model: ModelArchitectu
             runResult.use { result ->
                 val outTensor = result[0] as? OnnxTensor
                     ?: throw IllegalStateException("Unsupported ${model.title} output type: ${result[0].javaClass.simpleName}")
+                val expectedShape = longArrayOf(1, 3, 512, 512)
+                val actualShape = outTensor.info.shape
+                check(actualShape.contentEquals(expectedShape)) {
+                    "${model.title} output shape mismatch: expected ${expectedShape.contentToString()}, got ${actualShape.contentToString()}"
+                }
                 val out = outTensor.floatBuffer
+                check(out.remaining() >= plane * 3) {
+                    "${model.title} output buffer is incomplete: expected ${plane * 3} floats, got ${out.remaining()}"
+                }
                 val pixels = IntArray(plane)
                 for (i in 0 until plane) {
                     val r = ((out.get(i).coerceIn(-1f, 1f) + 1f) * 127.5f).toInt()
