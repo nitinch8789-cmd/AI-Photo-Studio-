@@ -89,8 +89,9 @@ class FaceRestorationEngine(context: Context) : AutoCloseable {
         }
     }
 
-    // Align the eyes to a canonical GFPGAN input when ML Kit detects both.
-    // If landmarks are unavailable, the caller uses the square-resize fallback.
+    // Use both eyes and the nose base to apply a stable affine alignment.
+    // Three anchors correct rotation, scale, translation and mild shear before
+    // GFPGAN inference. Missing/out-of-crop landmarks use the square fallback.
     private fun createLandmarkAlignedInput(
         crop: Bitmap,
         face: com.google.mlkit.vision.face.Face,
@@ -99,15 +100,29 @@ class FaceRestorationEngine(context: Context) : AutoCloseable {
     ): Pair<Bitmap, Matrix>? {
         val leftEye = face.getLandmark(FaceLandmark.LEFT_EYE)?.position ?: return null
         val rightEye = face.getLandmark(FaceLandmark.RIGHT_EYE)?.position ?: return null
+        val nose = face.getLandmark(FaceLandmark.NOSE_BASE)?.position ?: return null
+
         val source = floatArrayOf(
             leftEye.x - cropLeft, leftEye.y - cropTop,
-            rightEye.x - cropLeft, rightEye.y - cropTop
+            rightEye.x - cropLeft, rightEye.y - cropTop,
+            nose.x - cropLeft, nose.y - cropTop
         )
-        val destination = floatArrayOf(190f, 210f, 322f, 210f)
+        for (i in source.indices step 2) {
+            if (source[i] < 0f || source[i] >= crop.width ||
+                source[i + 1] < 0f || source[i + 1] >= crop.height
+            ) return null
+        }
+        val eyeDistance = kotlin.math.hypot(
+            source[2] - source[0], source[3] - source[1]
+        )
+        if (eyeDistance < 8f) return null
+
+        val destination = floatArrayOf(190f, 210f, 322f, 210f, 256f, 305f)
         val transform = Matrix()
-        if (!transform.setPolyToPoly(source, 0, destination, 0, 2)) return null
+        if (!transform.setPolyToPoly(source, 0, destination, 0, 3)) return null
         val inverse = Matrix()
         if (!transform.invert(inverse)) return null
+
         val aligned = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
         Canvas(aligned).drawBitmap(crop, transform, Paint(Paint.FILTER_BITMAP_FLAG))
         return aligned to inverse
