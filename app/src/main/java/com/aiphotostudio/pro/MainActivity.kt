@@ -274,6 +274,25 @@ class MainActivity : Activity() {
             background = rounded(0xFF0D1220.toInt(), 12)
         }
         magicCard.addView(aiPromptInput, LinearLayout.LayoutParams(-1, -2))
+        magicCard.addView(label("ONE-TAP PORTRAIT TOOLS"))
+        fun aiPreset(title: String, instruction: String) {
+            magicCard.addView(actionButton(title) {
+                aiPromptInput.setText(instruction)
+                if (OpenAiKeyStore.get(this) == null) {
+                    showApiKeyDialog()
+                    status.text = "Add your API key, then tap the selected portrait tool again."
+                } else {
+                    runOnlineAiEdit()
+                }
+            })
+        }
+        aiPreset("Natural Skin Retouch", "Retouch only the skin naturally: reduce temporary blemishes and uneven texture, keep pores and fine skin detail, preserve facial identity, expression, age, face shape, hair, clothing and background. Photorealistic, subtle professional beauty retouch.")
+        aiPreset("Whiten Teeth", "Naturally whiten only the visible teeth. Keep realistic enamel texture, original tooth shape, lips, smile, face identity and all other parts of the photo unchanged. Avoid an artificial bright white look.")
+        aiPreset("Brighten Eyes", "Subtly brighten and sharpen the eyes with natural catchlights. Preserve exact eye shape, iris color, gaze, expression and identity. Do not change any other facial features.")
+        aiPreset("Professional Makeup", "Apply subtle, realistic professional makeup suited to the person's complexion and lighting. Preserve exact identity, facial structure, expression, skin texture, hair and background.")
+        aiPreset("Hair Style", "Improve the hairstyle into a neat, natural, professionally styled look that suits the person. Preserve face, identity, hair color, head shape, expression and all other scene details.")
+        aiPreset("Studio Background", "Replace only the background with a clean, elegant professional portrait studio backdrop. Keep the person, face, body, pose, clothing, hair and lighting natural and unchanged. Photorealistic edges.")
+        aiPreset("Remove Blemishes", "Remove only temporary pimples and small blemishes while preserving natural skin pores, freckles, moles and realistic texture. Do not reshape or beautify facial features; preserve identity exactly.")
         magicCard.addView(actionButton("Set OpenAI API key") { showApiKeyDialog() })
         aiEditButton = actionButton("Edit photo with GPT Image") { runOnlineAiEdit() }.apply {
             setBackgroundColor(0xFF7457E8.toInt())
