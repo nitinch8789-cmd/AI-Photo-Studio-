@@ -48,6 +48,10 @@ class MainActivity : Activity() {
     private lateinit var contrastSeek: SeekBar
     private lateinit var saturationSeek: SeekBar
     private lateinit var warmthSeek: SeekBar
+    private lateinit var highlightsSeek: SeekBar
+    private lateinit var shadowsSeek: SeekBar
+    private lateinit var claritySeek: SeekBar
+    private lateinit var vignetteSeek: SeekBar
     private lateinit var colorGradeButton: Button
     @Volatile private var skinRetouchEngine: NaturalSkinRetouch? = null
     @Volatile private var faceEngine: FaceRestorationEngine? = null
@@ -233,6 +237,10 @@ class MainActivity : Activity() {
         contrastSeek = addColorSlider("CONTRAST", 0) {}
         saturationSeek = addColorSlider("SATURATION", 0) {}
         warmthSeek = addColorSlider("WARMTH", 0) {}
+        highlightsSeek = addColorSlider("HIGHLIGHTS", 0) {}
+        shadowsSeek = addColorSlider("SHADOWS", 0) {}
+        claritySeek = addColorSlider("CLARITY", 0) {}
+        vignetteSeek = addColorSlider("VIGNETTE", 0) {}
         colorGradeButton = actionButton("Apply color grade") { applyColorGrade() }.apply {
             setBackgroundColor(0xFF7457E8.toInt())
             isEnabled = false
@@ -243,6 +251,10 @@ class MainActivity : Activity() {
             contrastSeek.progress = 100
             saturationSeek.progress = 100
             warmthSeek.progress = 100
+            highlightsSeek.progress = 100
+            shadowsSeek.progress = 100
+            claritySeek.progress = 100
+            vignetteSeek.progress = 100
         })
         body.addView(colorCard)
 
@@ -503,9 +515,16 @@ class MainActivity : Activity() {
         val contrast = contrastSeek.progress - 100
         val saturation = saturationSeek.progress - 100
         val warmth = warmthSeek.progress - 100
+        val highlights = highlightsSeek.progress - 100
+        val shadows = shadowsSeek.progress - 100
+        val clarity = claritySeek.progress - 100
+        val vignette = vignetteSeek.progress - 100
         scope.launch {
             try {
-                val graded = PhotoColorEngine.apply(input, exposure, contrast, saturation, warmth)
+                val graded = PhotoColorEngine.apply(
+                    input, exposure, contrast, saturation, warmth,
+                    highlights, shadows, clarity, vignette
+                )
                 enhanced?.recycle()
                 enhanced = graded
                 preview.setImageBitmap(graded)
