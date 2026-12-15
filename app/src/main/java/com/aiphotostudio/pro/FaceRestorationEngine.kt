@@ -3,8 +3,12 @@ package com.aiphotostudio.pro
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Paint
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.FaceDetection
+import com.google.mlkit.vision.face.FaceLandmark
 import com.google.mlkit.vision.face.FaceDetectorOptions
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
@@ -63,12 +67,18 @@ class FaceRestorationEngine(context: Context) : AutoCloseable {
                 val h = side
                 if (w >= 32 && h >= 32) {
                     val crop = Bitmap.createBitmap(input, left, top, w, h)
-                    val aligned = Bitmap.createScaledBitmap(crop, 512, 512, true)
-                    if (aligned !== crop) crop.recycle()
+                    val alignment = createLandmarkAlignedInput(crop, face, left, top)
+                    val aligned = alignment?.first ?: Bitmap.createScaledBitmap(crop, 512, 512, true)
+                    crop.recycle()
                     val restored = try { infer(aligned) } finally { aligned.recycle() }
-                    val scaled = Bitmap.createScaledBitmap(restored, w, h, true)
-                    if (scaled !== restored) restored.recycle()
-                    try { blend(output, scaled, left, top, w, h, box) } finally { scaled.recycle() }
+                    val mappedBack = try {
+                        alignment?.second?.let { inverse ->
+                            Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { patch ->
+                                Canvas(patch).drawBitmap(restored, inverse, Paint(Paint.FILTER_BITMAP_FLAG))
+                            }
+                        } ?: Bitmap.createScaledBitmap(restored, w, h, true)
+                    } finally { restored.recycle() }
+                    try { blend(output, mappedBack, left, top, w, h, box) } finally { mappedBack.recycle() }
                 }
                 onProgress(((index + 1) * 100) / faces.size)
             }
@@ -77,6 +87,30 @@ class FaceRestorationEngine(context: Context) : AutoCloseable {
             output.recycle()
             throw e
         }
+    }
+
+    // Align the eyes to a canonical GFPGAN input when ML Kit detects both.
+    // If landmarks are unavailable, the caller uses the square-resize fallback.
+    private fun createLandmarkAlignedInput(
+        crop: Bitmap,
+        face: com.google.mlkit.vision.face.Face,
+        cropLeft: Int,
+        cropTop: Int
+    ): Pair<Bitmap, Matrix>? {
+        val leftEye = face.getLandmark(FaceLandmark.LEFT_EYE)?.position ?: return null
+        val rightEye = face.getLandmark(FaceLandmark.RIGHT_EYE)?.position ?: return null
+        val source = floatArrayOf(
+            leftEye.x - cropLeft, leftEye.y - cropTop,
+            rightEye.x - cropLeft, rightEye.y - cropTop
+        )
+        val destination = floatArrayOf(190f, 210f, 322f, 210f)
+        val transform = Matrix()
+        if (!transform.setPolyToPoly(source, 0, destination, 0, 2)) return null
+        val inverse = Matrix()
+        if (!transform.invert(inverse)) return null
+        val aligned = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
+        Canvas(aligned).drawBitmap(crop, transform, Paint(Paint.FILTER_BITMAP_FLAG))
+        return aligned to inverse
     }
 
     private fun infer(bitmap: Bitmap): Bitmap {
