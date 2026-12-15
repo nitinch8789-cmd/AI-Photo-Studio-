@@ -12,6 +12,8 @@ import ai.onnxruntime.OrtSession
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.ensureActive
+import kotlin.coroutines.coroutineContext
 import java.nio.FloatBuffer
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -46,6 +48,7 @@ class FaceRestorationEngine(context: Context) : AutoCloseable {
         val output = input.copy(Bitmap.Config.ARGB_8888, true)
         try {
             faces.forEachIndexed { index, face ->
+                coroutineContext.ensureActive()
                 val box = face.boundingBox
                 val side = (max(box.width(), box.height()) * 1.45f).toInt().coerceAtLeast(64)
                 val left = (box.centerX() - side / 2).coerceIn(0, input.width - 1)
@@ -59,7 +62,7 @@ class FaceRestorationEngine(context: Context) : AutoCloseable {
                     val restored = try { infer(aligned) } finally { aligned.recycle() }
                     val scaled = Bitmap.createScaledBitmap(restored, w, h, true)
                     if (scaled !== restored) restored.recycle()
-                    try { blend(output, scaled, left, top, w, h) } finally { scaled.recycle() }
+                    try { blend(output, scaled, left, top, w, h, box) } finally { scaled.recycle() }
                 }
                 onProgress(((index + 1) * 100) / faces.size)
             }
@@ -100,21 +103,45 @@ class FaceRestorationEngine(context: Context) : AutoCloseable {
         }
     }
 
-    private fun blend(target: Bitmap, face: Bitmap, left: Int, top: Int, w: Int, h: Int) {
+    // Blend only the detected face region with a soft elliptical feather.
+    // This avoids replacing the surrounding hair, ears and background with a
+    // rectangular model crop, producing a more natural transition.
+    private fun blend(
+        target: Bitmap,
+        face: Bitmap,
+        left: Int,
+        top: Int,
+        w: Int,
+        h: Int,
+        faceBox: android.graphics.Rect
+    ) {
         val src = IntArray(w * h)
         val dst = IntArray(w * h)
         face.getPixels(src, 0, w, 0, 0, w, h)
         target.getPixels(dst, 0, w, left, top, w, h)
-        val feather = max(8f, min(w, h) * 0.14f)
-        for (y in 0 until h) for (x in 0 until w) {
-            val edge = min(min(x.toFloat(), (w - 1 - x).toFloat()), min(y.toFloat(), (h - 1 - y).toFloat()))
-            val alpha = (edge / feather).coerceIn(0f, 1f)
-            val i = y * w + x
-            val s = src[i]; val d = dst[i]
-            val r = ((((s shr 16) and 255) * alpha) + (((d shr 16) and 255) * (1f - alpha))).toInt()
-            val g = ((((s shr 8) and 255) * alpha) + (((d shr 8) and 255) * (1f - alpha))).toInt()
-            val b = (((s and 255) * alpha) + ((d and 255) * (1f - alpha))).toInt()
-            dst[i] = Color.rgb(r, g, b)
+
+        val centerX = faceBox.exactCenterX() - left
+        val centerY = faceBox.exactCenterY() - top
+        val radiusX = max(1f, faceBox.width() * 0.78f)
+        val radiusY = max(1f, faceBox.height() * 0.92f)
+        val feather = 0.22f
+
+        for (y in 0 until h) {
+            val dy = (y - centerY) / radiusY
+            for (x in 0 until w) {
+                val dx = (x - centerX) / radiusX
+                val distance = kotlin.math.sqrt(dx * dx + dy * dy)
+                val alpha = ((1f - distance) / feather).coerceIn(0f, 1f)
+                if (alpha <= 0f) continue
+                val i = y * w + x
+                val source = src[i]
+                val original = dst[i]
+                val inverse = 1f - alpha
+                val r = ((((source shr 16) and 255) * alpha) + (((original shr 16) and 255) * inverse)).toInt()
+                val g = ((((source shr 8) and 255) * alpha) + (((original shr 8) and 255) * inverse)).toInt()
+                val b = (((source and 255) * alpha) + ((original and 255) * inverse)).toInt()
+                dst[i] = Color.rgb(r, g, b)
+            }
         }
         target.setPixels(dst, 0, w, left, top, w, h)
     }
