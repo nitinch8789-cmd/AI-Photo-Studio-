@@ -18,6 +18,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -29,7 +31,7 @@ class FaceRestorationEngine(context: Context, private val model: ModelArchitectu
     private val session: OrtSession
     private val detector = FaceDetection.getClient(
         FaceDetectorOptions.Builder()
-            .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
+            .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
             .build()
     )
 
@@ -138,7 +140,7 @@ class FaceRestorationEngine(context: Context, private val model: ModelArchitectu
         val px = IntArray(512 * 512)
         bitmap.getPixels(px, 0, 512, 0, 0, 512, 512)
         val plane = px.size
-        val fb = FloatBuffer.allocate(plane * 3)
+        val fb = ByteBuffer.allocateDirect(plane * 3 * Float.SIZE_BYTES).order(ByteOrder.nativeOrder()).asFloatBuffer()
         for (i in px.indices) {
             val c = px[i]
             fb.put(i, (((c shr 16) and 255) / 127.5f) - 1f)
