@@ -192,6 +192,7 @@ class MainActivity : Activity() {
             setBackgroundColor(0xFF7658E8.toInt())
             isEnabled = false
         }
+        body.addView(saveButton)
         body.addView(TextView(this).apply {
             text = "JPEG SAVE QUALITY"
             textSize = 13f
