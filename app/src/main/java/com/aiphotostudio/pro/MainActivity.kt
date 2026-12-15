@@ -37,6 +37,9 @@ class MainActivity : Activity() {
     private lateinit var processingSpinner: Spinner
     private lateinit var upscaleSpinner: Spinner
     private lateinit var faceDownloadButton: Button
+    private lateinit var faceModelSpinner: Spinner
+    private val selectedFaceModel: ModelArchitecture
+        get() = if (::faceModelSpinner.isInitialized && faceModelSpinner.selectedItemPosition == 1) ModelArchitecture.RESTORE_FORMER_PLUS_PLUS else ModelArchitecture.GFPGAN_V1_4
     private lateinit var faceRestoreButton: Button
     @Volatile private var faceEngine: FaceRestorationEngine? = null
     private var savedResultUri: Uri? = null
@@ -140,7 +143,27 @@ class MainActivity : Activity() {
             textSize = 12f
             setTextColor(0xFFAAA8C5.toInt())
         })
-        faceDownloadButton = actionButton("Download Face Model (170 MB)") { downloadFaceModel() }
+        body.addView(TextView(this).apply {
+            text = "FACE RESTORATION MODEL"
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            setPadding(2, 10, 2, 4)
+        })
+        faceModelSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                listOf("GFPGAN v1.4 • 170 MB", "RestoreFormer++ • 148 MB")
+            )
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    refreshFaceModelState()
+                }
+                override fun onNothingSelected(parent: AdapterView<*>?) {}
+            }
+        }
+        body.addView(faceModelSpinner)
+        faceDownloadButton = actionButton("Download Selected Face Model") { downloadFaceModel() }
         body.addView(faceDownloadButton)
         faceRestoreButton = actionButton("Restore Faces") { restoreFaces() }.apply {
             setBackgroundColor(0xFF7658E8.toInt())
@@ -258,39 +281,44 @@ class MainActivity : Activity() {
 
     private fun refreshModelState() {
         val ready = ModelManager.isDownloaded(this, model)
-        val faceReady = ModelManager.isDownloaded(this, ModelArchitecture.GFPGAN_V1_4)
-        faceDownloadButton.text = if (faceReady) "Face Model Ready ✓" else "Download Face Model (170 MB)"
-        faceDownloadButton.isEnabled = !faceReady
-        faceRestoreButton.isEnabled = faceReady
+        refreshFaceModelState()
         downloadButton.text = if (ready) "AI Model Ready ✓" else "Download AI Model (69 MB)"
         downloadButton.isEnabled = !ready
         enhanceButton.isEnabled = ready
         if (ready) status.text = "AI model ready. Choose a photo."
     }
 
+    private fun refreshFaceModelState() {
+        val ready = ModelManager.isDownloaded(this, selectedFaceModel)
+        faceDownloadButton.text = if (ready) "Selected Face Model Ready ✓" else "Download Selected Face Model"
+        faceDownloadButton.isEnabled = !ready
+        faceRestoreButton.isEnabled = ready
+    }
+
     private fun downloadFaceModel() {
+        val chosenModel = selectedFaceModel
         faceDownloadButton.isEnabled = false
         progress.visibility = View.VISIBLE
         progress.progress = 0
         status.text = "Downloading GFPGAN face model…"
         scope.launch {
             try {
-                ModelManager.download(this@MainActivity, ModelArchitecture.GFPGAN_V1_4) { pct ->
+                ModelManager.download(this@MainActivity, chosenModel) { pct ->
                     runOnUiThread { progress.progress = pct; status.text = "Face model download: $pct%" }
                 }
-                faceDownloadButton.text = "Face Model Ready ✓"
+                refreshFaceModelState()
                 faceRestoreButton.isEnabled = true
-                status.text = "GFPGAN model downloaded and SHA-256 verified."
+                status.text = "${chosenModel.title} downloaded and SHA-256 verified."
             } catch (e: Exception) {
                 status.text = "Face model download failed: ${e.message}"
-                faceDownloadButton.isEnabled = true
+                refreshFaceModelState()
             } finally { progress.visibility = View.GONE }
         }
     }
 
     private fun restoreFaces() {
         val input = original ?: run { status.text = "Choose a photo first."; return }
-        if (!ModelManager.isDownloaded(this, ModelArchitecture.GFPGAN_V1_4)) {
+        if (!ModelManager.isDownloaded(this, selectedFaceModel)) {
             status.text = "Download the face model first."; return
         }
         faceRestoreButton.isEnabled = false
@@ -301,7 +329,7 @@ class MainActivity : Activity() {
         scope.launch {
             try {
                 val engine = synchronized(this@MainActivity) {
-                    faceEngine ?: FaceRestorationEngine(this@MainActivity).also { faceEngine = it }
+                    faceEngine ?: FaceRestorationEngine(this@MainActivity, selectedFaceModel).also { faceEngine = it }
                 }
                 val result = engine.restore(input) { pct ->
                     runOnUiThread { progress.progress = pct; status.text = "Restoring faces: $pct%" }
