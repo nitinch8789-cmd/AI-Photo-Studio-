@@ -195,15 +195,15 @@ class FaceRestorationEngine(context: Context, private val model: ModelArchitectu
         val centerY = faceBox.exactCenterY() - top
         val radiusX = max(1f, faceBox.width() * 0.78f)
         val radiusY = max(1f, faceBox.height() * 0.92f)
-        val feather = 0.28f
-        // Keep some original pixels to retain natural skin texture and identity.
+        val feather = 0.24f
+        // Stronger central restoration, feathered only at the oval boundary.
 
         for (y in 0 until h) {
             val dy = (y - centerY) / radiusY
             for (x in 0 until w) {
                 val dx = (x - centerX) / radiusX
                 val distance = kotlin.math.sqrt(dx * dx + dy * dy)
-                val alpha = ((1f - distance) / feather).coerceIn(0f, 1f) * 0.78f
+                val alpha = ((1f - distance) / feather).coerceIn(0f, 1f) * 0.92f
                 if (alpha <= 0f) continue
                 val i = y * w + x
                 val source = src[i]
