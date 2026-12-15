@@ -77,7 +77,16 @@ class RealESRGANEngine(context: Context) : AutoCloseable {
                         results.use { result ->
                             val outputTensor = result[0] as? OnnxTensor
                                 ?: throw IllegalStateException("Unsupported AI model output tensor")
+                            val expectedShape = longArrayOf(1, 3, (h * scale).toLong(), (w * scale).toLong())
+                            val actualShape = outputTensor.info.shape
+                            check(actualShape.contentEquals(expectedShape)) {
+                                "Real-ESRGAN output shape mismatch: expected ${expectedShape.contentToString()}, got ${actualShape.contentToString()}"
+                            }
                             val buf = outputTensor.floatBuffer
+                            val requiredFloats = 3 * w * h * scale * scale
+                            check(buf.remaining() >= requiredFloats) {
+                                "Real-ESRGAN output buffer is incomplete: expected $requiredFloats floats, got ${buf.remaining()}"
+                            }
                             val ow = w * scale
                             val cropW = (ex - sx) * scale
                             val cropH = (ey - sy) * scale
