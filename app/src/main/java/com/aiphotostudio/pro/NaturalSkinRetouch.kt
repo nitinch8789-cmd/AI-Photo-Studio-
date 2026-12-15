@@ -83,21 +83,27 @@ class NaturalSkinRetouch : AutoCloseable {
                         val n6 = source[i + region.width() - 1]
                         val n7 = source[i + region.width()]
                         val n8 = source[i + region.width() + 1]
-                        var red = 0
-                        var green = 0
-                        var blue = 0
+                        var red = (original shr 16) and 255
+                        var green = (original shr 8) and 255
+                        var blue = original and 255
                         var neighborLum = 0
-                        val neighbors = intArrayOf(n0, n1, n2, n3, n5, n6, n7, n8)
-                        for (sample in neighbors) {
-                            red += (sample shr 16) and 255
-                            green += (sample shr 8) and 255
-                            blue += sample and 255
-                            neighborLum += ((((sample shr 16) and 255) * 3) +
-                                (((sample shr 8) and 255) * 6) + (sample and 255)) / 10
-                        }
-                        val blurred = Color.rgb((red + ((original shr 16) and 255)) / 9,
-                            (green + ((original shr 8) and 255)) / 9,
-                            (blue + (original and 255)) / 9)
+                        val p0r = (n0 shr 16) and 255; val p0g = (n0 shr 8) and 255; val p0b = n0 and 255
+                        val p1r = (n1 shr 16) and 255; val p1g = (n1 shr 8) and 255; val p1b = n1 and 255
+                        val p2r = (n2 shr 16) and 255; val p2g = (n2 shr 8) and 255; val p2b = n2 and 255
+                        val p3r = (n3 shr 16) and 255; val p3g = (n3 shr 8) and 255; val p3b = n3 and 255
+                        val p5r = (n5 shr 16) and 255; val p5g = (n5 shr 8) and 255; val p5b = n5 and 255
+                        val p6r = (n6 shr 16) and 255; val p6g = (n6 shr 8) and 255; val p6b = n6 and 255
+                        val p7r = (n7 shr 16) and 255; val p7g = (n7 shr 8) and 255; val p7b = n7 and 255
+                        val p8r = (n8 shr 16) and 255; val p8g = (n8 shr 8) and 255; val p8b = n8 and 255
+                        red += p0r + p1r + p2r + p3r + p5r + p6r + p7r + p8r
+                        green += p0g + p1g + p2g + p3g + p5g + p6g + p7g + p8g
+                        blue += p0b + p1b + p2b + p3b + p5b + p6b + p7b + p8b
+                        neighborLum = ((p0r * 3 + p0g * 6 + p0b) +
+                            (p1r * 3 + p1g * 6 + p1b) + (p2r * 3 + p2g * 6 + p2b) +
+                            (p3r * 3 + p3g * 6 + p3b) + (p5r * 3 + p5g * 6 + p5b) +
+                            (p6r * 3 + p6g * 6 + p6b) + (p7r * 3 + p7g * 6 + p7b) +
+                            (p8r * 3 + p8g * 6 + p8b)) / 10
+                        val blurred = Color.rgb(red / 9, green / 9, blue / 9)
                         // Preserve high-contrast facial details without allocating per-pixel collections.
                         val centerLum = (((original shr 16) and 255) * 3 +
                             ((original shr 8) and 255) * 6 + (original and 255)) / 10
