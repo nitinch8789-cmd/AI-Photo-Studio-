@@ -157,6 +157,8 @@ class MainActivity : Activity() {
             )
             onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                 override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    faceEngine?.close()
+                    faceEngine = null
                     refreshFaceModelState()
                 }
                 override fun onNothingSelected(parent: AdapterView<*>?) {}
