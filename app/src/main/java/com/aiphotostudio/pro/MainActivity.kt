@@ -53,6 +53,8 @@ class MainActivity : Activity() {
     private lateinit var claritySeek: SeekBar
     private lateinit var vignetteSeek: SeekBar
     private lateinit var colorGradeButton: Button
+    private lateinit var aiPromptInput: EditText
+    private lateinit var aiEditButton: Button
     @Volatile private var skinRetouchEngine: NaturalSkinRetouch? = null
     @Volatile private var faceEngine: FaceRestorationEngine? = null
     private var savedResultUri: Uri? = null
@@ -257,6 +259,35 @@ class MainActivity : Activity() {
             vignetteSeek.progress = 100
         })
         body.addView(colorCard)
+
+        body.addView(sectionHeading("AI MAGIC STUDIO", "Online generative photo editing powered by OpenAI"))
+        val magicCard = panel()
+        magicCard.addView(label("EDIT INSTRUCTIONS"))
+        aiPromptInput = EditText(this).apply {
+            hint = "e.g. Replace the background with a natural studio backdrop"
+            setHintTextColor(0xFF777E95.toInt())
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            minLines = 3
+            gravity = android.view.Gravity.TOP
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = rounded(0xFF0D1220.toInt(), 12)
+        }
+        magicCard.addView(aiPromptInput, LinearLayout.LayoutParams(-1, -2))
+        magicCard.addView(actionButton("Set OpenAI API key") { showApiKeyDialog() })
+        aiEditButton = actionButton("Edit photo with GPT Image") { runOnlineAiEdit() }.apply {
+            setBackgroundColor(0xFF7457E8.toInt())
+            isEnabled = false
+        }
+        magicCard.addView(aiEditButton)
+        magicCard.addView(TextView(this).apply {
+            text = "Online service • API usage is billed by OpenAI • Selected photo is sent for processing"
+            textSize = 10f
+            setTextColor(0xFF9298AE.toInt())
+            setPadding(dp(3), dp(8), dp(3), dp(2))
+        })
+        body.addView(magicCard)
+        refreshOnlineAiState()
 
         body.addView(sectionHeading("BEFORE  /  AFTER", "Drag the handle to compare your result"))
         val compareCard = panel()
@@ -543,6 +574,88 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun refreshOnlineAiState() {
+        if (::aiEditButton.isInitialized) {
+            aiEditButton.isEnabled = original != null && OpenAiKeyStore.get(this) != null
+            aiEditButton.text = if (OpenAiKeyStore.get(this) == null) "Add API key to enable GPT editing" else "Edit photo with GPT Image"
+        }
+    }
+
+    private fun showApiKeyDialog() {
+        val field = EditText(this).apply {
+            hint = "sk-..."
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setTextColor(Color.WHITE)
+        }
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(TextView(this@MainActivity).apply {
+                text = "Your key is encrypted on this device and is not committed to GitHub. For a public app, use a secure backend proxy instead of embedding user keys."
+                textSize = 12f
+                setTextColor(0xFFB8BCD0.toInt())
+            })
+            addView(field)
+        }
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle("OpenAI API key").setView(container)
+            .setPositiveButton("Save securely", null)
+            .setNeutralButton("Remove key", null)
+            .setNegativeButton("Cancel", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val key = field.text.toString().trim()
+                if (!key.startsWith("sk-") || key.length < 20) {
+                    field.error = "Enter a valid OpenAI API key"; return@setOnClickListener
+                }
+                try {
+                    OpenAiKeyStore.save(this, key)
+                    refreshOnlineAiState()
+                    status.text = "OpenAI API key encrypted and saved on this device."
+                    dialog.dismiss()
+                } catch (e: Exception) { field.error = "Could not save key: ${e.message}" }
+            }
+            dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                OpenAiKeyStore.clear(this)
+                refreshOnlineAiState()
+                status.text = "OpenAI API key removed from this device."
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun runOnlineAiEdit() {
+        val input = original ?: run { status.text = "Choose a photo first."; return }
+        val prompt = aiPromptInput.text.toString().trim()
+        if (prompt.isBlank()) { aiPromptInput.error = "Describe the edit you want"; return }
+        val apiKey = OpenAiKeyStore.get(this) ?: run { showApiKeyDialog(); return }
+        aiEditButton.isEnabled = false
+        saveButton.isEnabled = false
+        progress.visibility = View.VISIBLE
+        progress.isIndeterminate = true
+        status.text = "Sending photo to OpenAI for generative editing…"
+        scope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) { OpenAiImageEditor.edit(input, prompt, apiKey) }
+                enhanced?.recycle()
+                enhanced = result
+                preview.setImageBitmap(result)
+                compareView.before = input
+                compareView.after = result
+                compareSeek.progress = 50
+                dimensions.text = "Original: ${input.width} × ${input.height}     GPT Image: ${result.width} × ${result.height}"
+                saveButton.isEnabled = true
+                status.text = "GPT Image edit complete. Compare and save your result."
+            } catch (e: Exception) { status.text = "Online AI edit failed: ${e.message}" }
+            finally {
+                progress.isIndeterminate = false
+                progress.visibility = View.GONE
+                refreshOnlineAiState()
+            }
+        }
+    }
+
     private fun choosePhoto() {
         startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).apply { type = "image/*" }, 7)
     }
@@ -582,9 +695,11 @@ class MainActivity : Activity() {
                 shareButton.isEnabled = false
                 skinRetouchButton.isEnabled = true
                 colorGradeButton.isEnabled = true
+                refreshOnlineAiState()
                 savedResultUri = null
                 dimensions.text = "Original: ${loaded.width} × ${loaded.height}     Enhanced: —"
-                status.text = "Photo selected. Tap Enhance Photo."
+                status.text = "Photo selected. Choose an offline tool or describe an online GPT edit."
+                refreshOnlineAiState()
             } catch (e: Exception) {
                 status.text = "Photo error: ${e.message}"
             }
