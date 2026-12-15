@@ -465,6 +465,7 @@ class MainActivity : Activity() {
         status.text = if (useDenoise) "Applying denoise, then running AI " + outputScale + "× upscale…" else "Running Real-ESRGAN AI " + outputScale + "× on this device…"
         scope.launch {
             try {
+                val startedAt = android.os.SystemClock.elapsedRealtime()
                 val result = withContext(Dispatchers.Default) {
                     val processingInput = if (useDenoise) BasicDenoiser.apply(input) else input
                     try {
@@ -488,7 +489,8 @@ class MainActivity : Activity() {
                 dimensions.text = "Original: ${input.width} × ${input.height}     Enhanced: ${result.width} × ${result.height}"
                 saveButton.isEnabled = true
                 progress.progress = 100
-                status.text = "AI enhancement complete (" + outputScale + "×). Compare and save your result."
+                val elapsedSeconds = (android.os.SystemClock.elapsedRealtime() - startedAt) / 1000f
+                status.text = "Real-ESRGAN ${outputScale}× complete in ${"%.1f".format(elapsedSeconds)} s. Compare and save."
             } catch (e: Exception) {
                 status.text = "AI enhancement failed: ${e.message}"
             } finally {
