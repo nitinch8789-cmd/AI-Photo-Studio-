@@ -37,7 +37,22 @@ class RealESRGANEngine(context: Context) : AutoCloseable {
             Bitmap.createScaledBitmap(input, max(1, input.width / 2), max(1, input.height / 2), true)
         } else input
         val scale = 4
-        val output = Bitmap.createBitmap(inferenceInput.width * scale, inferenceInput.height * scale, Bitmap.Config.ARGB_8888)
+        val outputWidth = inferenceInput.width.toLong() * scale
+        val outputHeight = inferenceInput.height.toLong() * scale
+        val outputBytes = outputWidth * outputHeight * 4L
+        val runtime = Runtime.getRuntime()
+        val availableHeap = runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory())
+        val safetyReserve = 32L * 1024L * 1024L
+        if (outputBytes + safetyReserve > availableHeap) {
+            throw IllegalStateException(
+                "इस फोटो का ${outputWidth}×${outputHeight} आउटपुट बनाने के लिए पर्याप्त मेमोरी नहीं है। Quick AI 2× चुनें या छोटी फोटो इस्तेमाल करें।"
+            )
+        }
+        val output = try {
+            Bitmap.createBitmap(outputWidth.toInt(), outputHeight.toInt(), Bitmap.Config.ARGB_8888)
+        } catch (e: OutOfMemoryError) {
+            throw IllegalStateException("आउटपुट इमेज के लिए मेमोरी उपलब्ध नहीं है। Quick AI 2× चुनें।", e)
+        }
         val tileSize = 320
         val pad = 16
         val tilesX = ceil(inferenceInput.width.toDouble() / tileSize).toInt()
@@ -116,8 +131,11 @@ class RealESRGANEngine(context: Context) : AutoCloseable {
                 }
             }
             return output
+        } catch (e: OutOfMemoryError) {
+            if (!output.isRecycled) output.recycle()
+            throw IllegalStateException("AI Upscale के दौरान मेमोरी कम पड़ गई। Quick AI 2× चुनें या छोटी फोटो इस्तेमाल करें।", e)
         } catch (e: Exception) {
-            output.recycle()
+            if (!output.isRecycled) output.recycle()
             throw e
         } finally {
             if (inferenceInput !== input && !inferenceInput.isRecycled) inferenceInput.recycle()
