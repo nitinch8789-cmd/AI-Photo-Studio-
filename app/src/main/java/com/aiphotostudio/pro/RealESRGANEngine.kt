@@ -8,6 +8,8 @@ import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import kotlin.math.ceil
 import kotlin.math.max
@@ -36,7 +38,7 @@ class RealESRGANEngine(context: Context) : AutoCloseable {
         } else input
         val scale = 4
         val output = Bitmap.createBitmap(inferenceInput.width * scale, inferenceInput.height * scale, Bitmap.Config.ARGB_8888)
-        val tileSize = 256
+        val tileSize = 320
         val pad = 16
         val tilesX = ceil(inferenceInput.width.toDouble() / tileSize).toInt()
         val tilesY = ceil(inferenceInput.height.toDouble() / tileSize).toInt()
@@ -61,7 +63,7 @@ class RealESRGANEngine(context: Context) : AutoCloseable {
                     val pixels = IntArray(w * h)
                     inferenceInput.getPixels(pixels, 0, w, px, py, w, h)
                     val plane = w * h
-                    val fb = FloatBuffer.allocate(3 * plane)
+                    val fb = ByteBuffer.allocateDirect(3 * plane * Float.SIZE_BYTES).order(ByteOrder.nativeOrder()).asFloatBuffer()
                     for (i in 0 until plane) {
                         val c = pixels[i]
                         fb.put(i, ((c shr 16) and 255) / 255f)
