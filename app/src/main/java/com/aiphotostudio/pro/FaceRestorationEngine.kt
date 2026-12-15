@@ -85,8 +85,8 @@ class FaceRestorationEngine(context: Context) : AutoCloseable {
         val tensor = OnnxTensor.createTensor(env, fb, longArrayOf(1, 3, 512, 512))
         tensor.use {
             session.run(mapOf(session.inputNames.first() to it)).use { result ->
-                val outTensor = result[0].value as? OnnxTensor
-                    ?: throw IllegalStateException("Unsupported GFPGAN output")
+                val outTensor = result[0] as? OnnxTensor
+                    ?: throw IllegalStateException("Unsupported GFPGAN output type: ${result[0].javaClass.simpleName}")
                 val out = outTensor.floatBuffer
                 val pixels = IntArray(plane)
                 for (i in 0 until plane) {
