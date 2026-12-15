@@ -113,7 +113,8 @@ class FaceRestorationEngine(context: Context) : AutoCloseable {
             ) return null
         }
         val eyeDistance = kotlin.math.hypot(
-            source[2] - source[0], source[3] - source[1]
+            (source[2] - source[0]).toDouble(),
+            (source[3] - source[1]).toDouble()
         )
         if (eyeDistance < 8f) return null
 
