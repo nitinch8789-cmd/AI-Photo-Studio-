@@ -41,6 +41,10 @@ class MainActivity : Activity() {
     private val selectedFaceModel: ModelArchitecture
         get() = if (::faceModelSpinner.isInitialized && faceModelSpinner.selectedItemPosition == 1) ModelArchitecture.RESTORE_FORMER_PLUS_PLUS else ModelArchitecture.GFPGAN_V1_4
     private lateinit var faceRestoreButton: Button
+    private lateinit var skinRetouchButton: Button
+    private lateinit var skinStrengthSeek: SeekBar
+    private lateinit var skinStrengthLabel: TextView
+    @Volatile private var skinRetouchEngine: NaturalSkinRetouch? = null
     @Volatile private var faceEngine: FaceRestorationEngine? = null
     private var savedResultUri: Uri? = null
     private var savedResultMime: String = "image/jpeg"
@@ -166,6 +170,34 @@ class MainActivity : Activity() {
         }
         faceCard.addView(faceRestoreButton)
         body.addView(faceCard)
+
+        body.addView(sectionHeading("NATURAL SKIN RETOUCH", "Subtle offline smoothing with face-aware masking"))
+        val skinCard = panel()
+        skinCard.addView(label("RETOUCH STRENGTH"))
+        skinStrengthLabel = TextView(this).apply {
+            text = "Strength  •  35%"
+            textSize = 12f
+            setTextColor(0xFFB8BCD0.toInt())
+        }
+        skinCard.addView(skinStrengthLabel)
+        skinStrengthSeek = SeekBar(this).apply {
+            max = 100
+            progress = 35
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) {
+                    skinStrengthLabel.text = "Strength  •  $value%"
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        }
+        skinCard.addView(skinStrengthSeek)
+        skinRetouchButton = actionButton("Apply natural skin retouch") { applyNaturalSkinRetouch() }.apply {
+            setBackgroundColor(0xFF7457E8.toInt())
+            isEnabled = false
+        }
+        skinCard.addView(skinRetouchButton)
+        body.addView(skinCard)
 
         body.addView(sectionHeading("BEFORE  /  AFTER", "Drag the handle to compare your result"))
         val compareCard = panel()
@@ -377,6 +409,43 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun applyNaturalSkinRetouch() {
+        val input = original ?: run { status.text = "Choose a photo first."; return }
+        skinRetouchButton.isEnabled = false
+        faceRestoreButton.isEnabled = false
+        enhanceButton.isEnabled = false
+        saveButton.isEnabled = false
+        progress.visibility = View.VISIBLE
+        progress.progress = 0
+        status.text = "Detecting face and applying natural skin retouch…"
+        scope.launch {
+            try {
+                val engine = synchronized(this@MainActivity) {
+                    skinRetouchEngine ?: NaturalSkinRetouch().also { skinRetouchEngine = it }
+                }
+                val startedAt = android.os.SystemClock.elapsedRealtime()
+                val result = engine.apply(input, skinStrengthSeek.progress)
+                enhanced?.recycle()
+                enhanced = result
+                preview.setImageBitmap(result)
+                compareView.before = input
+                compareView.after = result
+                compareSeek.progress = 50
+                dimensions.text = "Original: ${input.width} × ${input.height}     Retouched: ${result.width} × ${result.height}"
+                saveButton.isEnabled = true
+                val elapsed = (android.os.SystemClock.elapsedRealtime() - startedAt) / 1000f
+                status.text = "Natural skin retouch complete in ${"%.1f".format(elapsed)} s. This is local smoothing, not generative AI."
+            } catch (e: Exception) {
+                status.text = "Skin retouch failed: ${e.message}"
+            } finally {
+                progress.visibility = View.GONE
+                skinRetouchButton.isEnabled = original != null
+                faceRestoreButton.isEnabled = ModelManager.isDownloaded(this@MainActivity, selectedFaceModel)
+                enhanceButton.isEnabled = ModelManager.isDownloaded(this@MainActivity, model)
+            }
+        }
+    }
+
     private fun choosePhoto() {
         startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).apply { type = "image/*" }, 7)
     }
@@ -414,6 +483,7 @@ class MainActivity : Activity() {
                 compareView.after = null
                 saveButton.isEnabled = false
                 shareButton.isEnabled = false
+                skinRetouchButton.isEnabled = true
                 savedResultUri = null
                 dimensions.text = "Original: ${loaded.width} × ${loaded.height}     Enhanced: —"
                 status.text = "Photo selected. Tap Enhance Photo."
@@ -594,6 +664,8 @@ class MainActivity : Activity() {
             aiEngine = null
             faceEngine?.close()
             faceEngine = null
+            skinRetouchEngine?.close()
+            skinRetouchEngine = null
         }
         super.onDestroy()
     }
