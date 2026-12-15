@@ -8,6 +8,8 @@ import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import kotlin.math.ceil
 import kotlin.math.max
@@ -35,8 +37,23 @@ class RealESRGANEngine(context: Context) : AutoCloseable {
             Bitmap.createScaledBitmap(input, max(1, input.width / 2), max(1, input.height / 2), true)
         } else input
         val scale = 4
-        val output = Bitmap.createBitmap(inferenceInput.width * scale, inferenceInput.height * scale, Bitmap.Config.ARGB_8888)
-        val tileSize = 256
+        val outputWidth = inferenceInput.width.toLong() * scale
+        val outputHeight = inferenceInput.height.toLong() * scale
+        val outputBytes = outputWidth * outputHeight * 4L
+        val runtime = Runtime.getRuntime()
+        val availableHeap = runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory())
+        val safetyReserve = 32L * 1024L * 1024L
+        if (outputBytes + safetyReserve > availableHeap) {
+            throw IllegalStateException(
+                "इस फोटो का ${outputWidth}×${outputHeight} आउटपुट बनाने के लिए पर्याप्त मेमोरी नहीं है। Quick AI 2× चुनें या छोटी फोटो इस्तेमाल करें।"
+            )
+        }
+        val output = try {
+            Bitmap.createBitmap(outputWidth.toInt(), outputHeight.toInt(), Bitmap.Config.ARGB_8888)
+        } catch (e: OutOfMemoryError) {
+            throw IllegalStateException("आउटपुट इमेज के लिए मेमोरी उपलब्ध नहीं है। Quick AI 2× चुनें।", e)
+        }
+        val tileSize = 320
         val pad = 16
         val tilesX = ceil(inferenceInput.width.toDouble() / tileSize).toInt()
         val tilesY = ceil(inferenceInput.height.toDouble() / tileSize).toInt()
@@ -61,7 +78,7 @@ class RealESRGANEngine(context: Context) : AutoCloseable {
                     val pixels = IntArray(w * h)
                     inferenceInput.getPixels(pixels, 0, w, px, py, w, h)
                     val plane = w * h
-                    val fb = FloatBuffer.allocate(3 * plane)
+                    val fb = ByteBuffer.allocateDirect(3 * plane * Float.SIZE_BYTES).order(ByteOrder.nativeOrder()).asFloatBuffer()
                     for (i in 0 until plane) {
                         val c = pixels[i]
                         fb.put(i, ((c shr 16) and 255) / 255f)
@@ -73,7 +90,18 @@ class RealESRGANEngine(context: Context) : AutoCloseable {
                     tensor.use {
                         val results = session.run(mapOf("input" to it))
                         results.use { result ->
-                            val outputValue = result[0].value
+                            val outputTensor = result[0] as? OnnxTensor
+                                ?: throw IllegalStateException("Unsupported AI model output tensor")
+                            val expectedShape = longArrayOf(1, 3, (h * scale).toLong(), (w * scale).toLong())
+                            val actualShape = outputTensor.info.shape
+                            check(actualShape.contentEquals(expectedShape)) {
+                                "Real-ESRGAN output shape mismatch: expected ${expectedShape.contentToString()}, got ${actualShape.contentToString()}"
+                            }
+                            val buf = outputTensor.floatBuffer
+                            val requiredFloats = 3 * w * h * scale * scale
+                            check(buf.remaining() >= requiredFloats) {
+                                "Real-ESRGAN output buffer is incomplete: expected $requiredFloats floats, got ${buf.remaining()}"
+                            }
                             val ow = w * scale
                             val cropW = (ex - sx) * scale
                             val cropH = (ey - sy) * scale
@@ -81,38 +109,15 @@ class RealESRGANEngine(context: Context) : AutoCloseable {
                             val oy = (sy - py) * scale
                             val crop = IntArray(cropW * cropH)
                             val outPlane = ow * h * scale
-                            when (outputValue) {
-                                is OnnxTensor -> {
-                                    val buf = outputValue.floatBuffer
-                                    for (row in 0 until cropH) {
-                                        val srcRow = oy + row
-                                        for (col in 0 until cropW) {
-                                            val idx = srcRow * ow + ox + col
-                                            val rr = (buf.get(idx).coerceIn(0f, 1f) * 255).roundToInt()
-                                            val gg = (buf.get(outPlane + idx).coerceIn(0f, 1f) * 255).roundToInt()
-                                            val bb = (buf.get(2 * outPlane + idx).coerceIn(0f, 1f) * 255).roundToInt()
-                                            crop[row * cropW + col] = Color.rgb(rr, gg, bb)
-                                        }
-                                    }
+                            for (row in 0 until cropH) {
+                                val srcRow = oy + row
+                                for (col in 0 until cropW) {
+                                    val idx = srcRow * ow + ox + col
+                                    val rr = (buf.get(idx).coerceIn(0f, 1f) * 255).roundToInt()
+                                    val gg = (buf.get(outPlane + idx).coerceIn(0f, 1f) * 255).roundToInt()
+                                    val bb = (buf.get(2 * outPlane + idx).coerceIn(0f, 1f) * 255).roundToInt()
+                                    crop[row * cropW + col] = Color.rgb(rr, gg, bb)
                                 }
-                                is Array<*> -> {
-                                    @Suppress("UNCHECKED_CAST")
-                                    val arr = outputValue as Array<Array<Array<FloatArray>>>
-                                    val red = arr[0][0]
-                                    val green = arr[0][1]
-                                    val blue = arr[0][2]
-                                    for (row in 0 until cropH) {
-                                        for (col in 0 until cropW) {
-                                            val yy = oy + row
-                                            val xx = ox + col
-                                            val rr = (red[yy][xx].coerceIn(0f, 1f) * 255).roundToInt()
-                                            val gg = (green[yy][xx].coerceIn(0f, 1f) * 255).roundToInt()
-                                            val bb = (blue[yy][xx].coerceIn(0f, 1f) * 255).roundToInt()
-                                            crop[row * cropW + col] = Color.rgb(rr, gg, bb)
-                                        }
-                                    }
-                                }
-                                else -> throw IllegalStateException("Unsupported AI model output: ${outputValue?.javaClass}")
                             }
                             output.setPixels(crop, 0, cropW, sx * scale, sy * scale, cropW, cropH)
                         }
@@ -126,8 +131,11 @@ class RealESRGANEngine(context: Context) : AutoCloseable {
                 }
             }
             return output
+        } catch (e: OutOfMemoryError) {
+            if (!output.isRecycled) output.recycle()
+            throw IllegalStateException("AI Upscale के दौरान मेमोरी कम पड़ गई। Quick AI 2× चुनें या छोटी फोटो इस्तेमाल करें।", e)
         } catch (e: Exception) {
-            output.recycle()
+            if (!output.isRecycled) output.recycle()
             throw e
         } finally {
             if (inferenceInput !== input && !inferenceInput.isRecycled) inferenceInput.recycle()
