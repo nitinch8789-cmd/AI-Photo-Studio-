@@ -57,148 +57,120 @@ class MainActivity : Activity() {
     private fun buildUi() {
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(20, 26, 20, 20)
-            setBackgroundColor(Color.rgb(8, 10, 18))
+            setBackgroundColor(Color.rgb(7, 9, 16))
         }
-        val scroll = ScrollView(this)
-        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        body.addView(TextView(this).apply {
-            text = "AI PHOTO STUDIO PRO"
-            textSize = 25f
+        val scroll = ScrollView(this).apply { isFillViewport = true }
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(24), dp(18), dp(28))
+        }
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
+        brand.addView(TextView(this).apply {
+            text = "AI PHOTO STUDIO"
+            textSize = 23f
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+            letterSpacing = 0.04f
             setTextColor(Color.WHITE)
-            setPadding(0, 0, 0, 5)
         })
+        brand.addView(TextView(this).apply {
+            text = "PRO  •  PRIVATE ON-DEVICE EDITING"
+            textSize = 10f
+            letterSpacing = 0.12f
+            setTextColor(0xFF9B9DB3.toInt())
+            setPadding(0, dp(3), 0, 0)
+        })
+        header.addView(brand)
+        header.addView(TextView(this).apply {
+            text = "OFFLINE"
+            textSize = 10f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(0xFF8CE2C8.toInt())
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+            background = rounded(0xFF142B2A.toInt(), 30)
+        })
+        body.addView(header)
         body.addView(TextView(this).apply {
-            text = "Offline AI • Real-ESRGAN x4 • No subscription"
+            text = "Make every photo look its best."
             textSize = 14f
-            setTextColor(0xFFAAA8C5.toInt())
-            setPadding(0, 0, 0, 16)
+            setTextColor(0xFFB8BACB.toInt())
+            setPadding(0, dp(8), 0, dp(18))
         })
+
+        val previewCard = panel()
         preview = ImageView(this).apply {
             adjustViewBounds = true
-            minimumHeight = 260
+            minimumHeight = dp(260)
             scaleType = ImageView.ScaleType.FIT_CENTER
-            setBackgroundColor(0xFF191B2B.toInt())
+            setBackgroundColor(0xFF10131F.toInt())
             setOnClickListener { showFullscreen() }
         }
-        body.addView(preview, LinearLayout.LayoutParams(-1, 300))
-        body.addView(actionButton("Choose Photo") { choosePhoto() })
+        previewCard.addView(preview, LinearLayout.LayoutParams(-1, dp(300)))
         dimensions = TextView(this).apply {
-            text = "Original: —     Enhanced: —"
-            textSize = 13f
-            setTextColor(0xFFB8BCD0.toInt())
-            setPadding(2, 9, 2, 9)
+            text = "ORIGINAL  —     OUTPUT  —"
+            textSize = 11f
+            letterSpacing = 0.04f
+            setTextColor(0xFFAEB2C7.toInt())
+            setPadding(dp(4), dp(12), dp(4), dp(4))
         }
-        body.addView(dimensions)
-        body.addView(TextView(this).apply {
-            text = "AI Photo Enhancement • 2× / 4× Upscale"
-            textSize = 17f
-            setTextColor(Color.WHITE)
-            setPadding(0, 14, 0, 8)
+        previewCard.addView(dimensions)
+        previewCard.addView(actionButton("＋   Choose photo") { choosePhoto() }.apply {
+            setBackgroundColor(0xFF7457E8.toInt())
         })
-        body.addView(TextView(this).apply {
-            text = "First-time model download is about 69 MB. After that, processing runs locally on your phone."
-            textSize = 12f
-            setTextColor(0xFFAAA8C5.toInt())
-        })
-        body.addView(TextView(this).apply {
-            text = "PROCESSING MODE"
-            textSize = 13f
-            setTextColor(Color.WHITE)
-            setPadding(2, 14, 2, 4)
-        })
-        upscaleSpinner = Spinner(this).apply {
-            adapter = ArrayAdapter(
-                this@MainActivity,
-                android.R.layout.simple_spinner_dropdown_item,
-                listOf("Quick AI • 2× (recommended)", "Maximum AI • 4×")
-            )
-            setSelection(0)
+        body.addView(previewCard)
+
+        body.addView(sectionHeading("ENHANCE PHOTO", "AI upscaling and detail recovery"))
+        val enhanceCard = panel()
+        enhanceCard.addView(label("OUTPUT SCALE"))
+        upscaleSpinner = spinner(listOf("Quick AI  •  2×", "Maximum AI  •  4×"))
+        enhanceCard.addView(upscaleSpinner)
+        enhanceCard.addView(label("PROCESSING"))
+        processingSpinner = spinner(listOf("AI Upscale", "Basic Denoise + AI Upscale"))
+        enhanceCard.addView(processingSpinner)
+        downloadButton = actionButton("Download AI model  •  69 MB") { downloadModel() }
+        enhanceCard.addView(downloadButton)
+        enhanceButton = actionButton("Enhance photo  •  2×") { enhance() }.apply {
+            setBackgroundColor(0xFF7457E8.toInt())
         }
-        body.addView(TextView(this).apply {
-            text = "OUTPUT SCALE"
-            textSize = 13f
-            setTextColor(Color.WHITE)
-            setPadding(2, 12, 2, 4)
-        })
-        body.addView(upscaleSpinner)
-        processingSpinner = Spinner(this).apply {
-            adapter = ArrayAdapter(
-                this@MainActivity,
-                android.R.layout.simple_spinner_dropdown_item,
-                listOf("AI Upscale", "Basic Denoise + AI Upscale (slower)")
-            )
-        }
-        body.addView(processingSpinner)
-        downloadButton = actionButton("Download AI Model (69 MB)") { downloadModel() }
-        body.addView(downloadButton)
-        body.addView(TextView(this).apply {
-            text = "FACE RESTORATION • GFPGAN v1.4"
-            textSize = 16f
-            setTextColor(Color.WHITE)
-            setPadding(0, 18, 0, 5)
-        })
-        body.addView(TextView(this).apply {
-            text = "Offline face repair. First-time model download: about 170 MB."
-            textSize = 12f
-            setTextColor(0xFFAAA8C5.toInt())
-        })
-        body.addView(TextView(this).apply {
-            text = "FACE RESTORATION MODEL"
-            textSize = 13f
-            setTextColor(Color.WHITE)
-            setPadding(2, 10, 2, 4)
-        })
-        faceModelSpinner = Spinner(this).apply {
-            adapter = ArrayAdapter(
-                this@MainActivity,
-                android.R.layout.simple_spinner_dropdown_item,
-                listOf("GFPGAN v1.4 • 170 MB", "RestoreFormer++ • 148 MB")
-            )
-            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                    faceEngine?.close()
-                    faceEngine = null
-                    refreshFaceModelState()
-                }
-                override fun onNothingSelected(parent: AdapterView<*>?) {}
-            }
-        }
-        body.addView(faceModelSpinner)
-        faceDownloadButton = actionButton("Download Selected Face Model") { downloadFaceModel() }
-        body.addView(faceDownloadButton)
-        faceRestoreButton = actionButton("Restore Faces") { restoreFaces() }.apply {
-            setBackgroundColor(0xFF7658E8.toInt())
-            isEnabled = false
-        }
-        body.addView(faceRestoreButton)
-        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 100
-            progress = 0
-            visibility = View.GONE
-        }
-        body.addView(progress, LinearLayout.LayoutParams(-1, 10))
-        enhanceButton = actionButton("Enhance Photo • 2×") { enhance() }.apply {
-            setBackgroundColor(0xFF7658E8.toInt())
-        }
-        body.addView(enhanceButton)
+        enhanceCard.addView(enhanceButton)
         upscaleSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                enhanceButton.text = if (position == 0) "Enhance Photo • 2×" else "Enhance Photo • 4×"
+                enhanceButton.text = if (position == 0) "Enhance photo  •  2×" else "Enhance photo  •  4×"
             }
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
+        body.addView(enhanceCard)
 
-        body.addView(TextView(this).apply {
-            text = "BEFORE / AFTER COMPARISON"
-            textSize = 14f
-            setTextColor(Color.WHITE)
-            setPadding(2, 18, 2, 6)
-        })
-        compareView = CompareView(this).apply {
-            setBackgroundColor(0xFF191B2B.toInt())
+        body.addView(sectionHeading("FACE RESTORATION", "Repair soft or low-resolution faces on device"))
+        val faceCard = panel()
+        faceCard.addView(label("RESTORATION MODEL"))
+        faceModelSpinner = spinner(listOf("GFPGAN v1.4  •  170 MB", "RestoreFormer++  •  148 MB"))
+        faceModelSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                faceEngine?.close()
+                faceEngine = null
+                refreshFaceModelState()
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
-        body.addView(compareView, LinearLayout.LayoutParams(-1, 230))
+        faceCard.addView(faceModelSpinner)
+        faceDownloadButton = actionButton("Download selected model") { downloadFaceModel() }
+        faceCard.addView(faceDownloadButton)
+        faceRestoreButton = actionButton("Restore faces") { restoreFaces() }.apply {
+            setBackgroundColor(0xFF7457E8.toInt())
+            isEnabled = false
+        }
+        faceCard.addView(faceRestoreButton)
+        body.addView(faceCard)
+
+        body.addView(sectionHeading("BEFORE  /  AFTER", "Drag the handle to compare your result"))
+        val compareCard = panel()
+        compareView = CompareView(this).apply { setBackgroundColor(0xFF10131F.toInt()) }
+        compareCard.addView(compareView, LinearLayout.LayoutParams(-1, dp(250)))
         compareSeek = SeekBar(this).apply {
             max = 100
             progress = 50
@@ -210,61 +182,54 @@ class MainActivity : Activity() {
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {}
             })
         }
-        body.addView(compareSeek)
-        val fullButton = actionButton("View Full Screen") { showFullscreen() }
-        body.addView(fullButton)
-        saveButton = actionButton("Save HD Result to Gallery") { saveResult() }.apply {
-            setBackgroundColor(0xFF7658E8.toInt())
+        compareCard.addView(compareSeek)
+        compareCard.addView(actionButton("View full screen") { showFullscreen() })
+        body.addView(compareCard)
+
+        body.addView(sectionHeading("EXPORT", "Save a high-quality copy or share it"))
+        val exportCard = panel()
+        saveButton = actionButton("Save result to gallery") { saveResult() }.apply {
+            setBackgroundColor(0xFF7457E8.toInt())
             isEnabled = false
         }
-        body.addView(saveButton)
-        body.addView(TextView(this).apply {
-            text = "JPEG SAVE QUALITY"
-            textSize = 13f
-            setTextColor(Color.WHITE)
-            setPadding(2, 16, 2, 4)
-        })
+        exportCard.addView(saveButton)
+        exportCard.addView(label("JPEG QUALITY"))
         qualityLabel = TextView(this).apply {
-            text = "Quality: 96%"
+            text = "Quality  •  96%"
             textSize = 12f
             setTextColor(0xFFB8BCD0.toInt())
         }
-        body.addView(qualityLabel)
+        exportCard.addView(qualityLabel)
         qualitySeek = SeekBar(this).apply {
             max = 15
             progress = 11
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) {
-                    qualityLabel.text = "Quality: ${85 + value}%"
+                    qualityLabel.text = "Quality  •  ${85 + value}%"
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {}
             })
         }
-        body.addView(qualitySeek)
-        body.addView(TextView(this).apply {
-            text = "SAVE FORMAT"
-            textSize = 13f
-            setTextColor(Color.WHITE)
-            setPadding(2, 12, 2, 4)
-        })
-        formatSpinner = Spinner(this).apply {
-            adapter = ArrayAdapter(
-                this@MainActivity,
-                android.R.layout.simple_spinner_dropdown_item,
-                listOf("JPEG", "PNG")
-            )
+        exportCard.addView(qualitySeek)
+        exportCard.addView(label("FILE FORMAT"))
+        formatSpinner = spinner(listOf("JPEG", "PNG"))
+        exportCard.addView(formatSpinner)
+        shareButton = actionButton("Share result") { shareResult() }.apply { isEnabled = false }
+        exportCard.addView(shareButton)
+        body.addView(exportCard)
+
+        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = 0
+            visibility = View.GONE
         }
-        body.addView(formatSpinner)
-        shareButton = actionButton("Share HD Result") { shareResult() }.apply {
-            isEnabled = false
-        }
-        body.addView(shareButton)
+        body.addView(progress, LinearLayout.LayoutParams(-1, dp(6)))
         status = TextView(this).apply {
-            text = "Choose a photo to begin."
-            textSize = 13f
+            text = "Choose a photo to get started."
+            textSize = 12f
             setTextColor(0xFFB8BCD0.toInt())
-            setPadding(0, 14, 0, 8)
+            setPadding(dp(3), dp(12), dp(3), dp(8))
         }
         body.addView(status)
         scroll.addView(body)
@@ -272,12 +237,63 @@ class MainActivity : Activity() {
         setContentView(page)
     }
 
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun rounded(color: Int, radius: Int = 18): android.graphics.drawable.GradientDrawable =
+        android.graphics.drawable.GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(radius).toFloat()
+        }
+
+    private fun panel(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(14), dp(14), dp(14), dp(14))
+        background = rounded(0xFF151927.toInt(), 20)
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+    }
+
+    private fun label(value: String) = TextView(this).apply {
+        text = value
+        textSize = 10f
+        letterSpacing = 0.10f
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        setTextColor(0xFF9FA4BA.toInt())
+        setPadding(dp(2), dp(12), dp(2), dp(4))
+    }
+
+    private fun sectionHeading(title: String, subtitle: String): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(2), dp(18), dp(2), dp(9))
+            addView(TextView(this@MainActivity).apply {
+                text = title
+                textSize = 16f
+                letterSpacing = 0.06f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setTextColor(Color.WHITE)
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = subtitle
+                textSize = 11f
+                setTextColor(0xFF9298AE.toInt())
+                setPadding(0, dp(3), 0, 0)
+            })
+        }
+
+    private fun spinner(items: List<String>) = Spinner(this).apply {
+        adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, items)
+        setPadding(dp(4), dp(5), dp(4), dp(5))
+    }
+
     private fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
         text = label
         isAllCaps = false
-        textSize = 15f
+        textSize = 14f
+        typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
         setTextColor(Color.WHITE)
-        setBackgroundColor(0xFF20243A.toInt())
+        minHeight = dp(50)
+        background = rounded(0xFF242A40.toInt(), 14)
+        setPadding(dp(12), dp(6), dp(12), dp(6))
         setOnClickListener { action() }
     }
 
