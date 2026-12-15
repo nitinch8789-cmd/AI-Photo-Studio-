@@ -50,11 +50,17 @@ class FaceRestorationEngine(context: Context) : AutoCloseable {
             faces.forEachIndexed { index, face ->
                 coroutineContext.ensureActive()
                 val box = face.boundingBox
-                val side = (max(box.width(), box.height()) * 1.45f).toInt().coerceAtLeast(64)
-                val left = (box.centerX() - side / 2).coerceIn(0, input.width - 1)
-                val top = (box.centerY() - side / 2).coerceIn(0, input.height - 1)
-                val w = min(side, input.width - left)
-                val h = min(side, input.height - top)
+                // Keep the model input square even when a face is close to an
+                // image edge. The previous clipped crop could become rectangular
+                // and then stretch the face when resized to 512x512.
+                val side = (max(box.width(), box.height()) * 1.45f)
+                    .toInt()
+                    .coerceAtLeast(64)
+                    .coerceAtMost(min(input.width, input.height))
+                val left = (box.centerX() - side / 2).coerceIn(0, input.width - side)
+                val top = (box.centerY() - side / 2).coerceIn(0, input.height - side)
+                val w = side
+                val h = side
                 if (w >= 32 && h >= 32) {
                     val crop = Bitmap.createBitmap(input, left, top, w, h)
                     val aligned = Bitmap.createScaledBitmap(crop, 512, 512, true)
