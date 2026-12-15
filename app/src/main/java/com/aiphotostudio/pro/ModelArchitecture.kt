@@ -26,7 +26,7 @@ enum class ModelArchitecture(
         title = "RestoreFormer++ Face Restoration",
         fileName = "RestoreFormerPlusPlus.fp16.onnx",
         downloadUrl = "https://github.com/visomaster/visomaster-assets/releases/download/v0.1.0/RestoreFormerPlusPlus.fp16.onnx",
-        fileSizeBytes = 155189248L,
+        fileSizeBytes = 147850126L,
         sha256 = "e5df99ed4f501be2009ed8e708f407dd26ac400c55a43a01d8c8c157bc475b3f"
     )
 }
