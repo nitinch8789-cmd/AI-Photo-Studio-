@@ -21,5 +21,12 @@ enum class ModelArchitecture(
         downloadUrl = "https://huggingface.co/openpixels-app/browser-models/resolve/e618190d21568175ea4d6d73a85dc599c4e36139/gfpgan_1.4_w16.onnx",
         fileSizeBytes = 170305678L,
         sha256 = "008e67bccdcbdb611273f106dca6f88703cd02884b3ac35dbb8b3785c99a2831"
+    ),
+    RESTORE_FORMER_PLUS_PLUS(
+        title = "RestoreFormer++ Face Restoration",
+        fileName = "RestoreFormerPlusPlus.fp16.onnx",
+        downloadUrl = "https://github.com/visomaster/visomaster-assets/releases/download/v0.1.0/RestoreFormerPlusPlus.fp16.onnx",
+        fileSizeBytes = 155189248L,
+        sha256 = "e5df99ed4f501be2009ed8e708f407dd26ac400c55a43a01d8c8c157bc475b3f"
     )
 }
