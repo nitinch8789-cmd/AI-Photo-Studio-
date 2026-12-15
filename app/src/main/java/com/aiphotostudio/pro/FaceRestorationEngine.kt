@@ -24,7 +24,7 @@ import kotlin.coroutines.resumeWithException
 import kotlin.math.max
 import kotlin.math.min
 
-class FaceRestorationEngine(context: Context, model: ModelArchitecture = ModelArchitecture.GFPGAN_V1_4) : AutoCloseable {
+class FaceRestorationEngine(context: Context, private val model: ModelArchitecture = ModelArchitecture.GFPGAN_V1_4) : AutoCloseable {
     private val env = OrtEnvironment.getEnvironment()
     private val session: OrtSession
     private val detector = FaceDetection.getClient(
@@ -39,7 +39,12 @@ class FaceRestorationEngine(context: Context, model: ModelArchitecture = ModelAr
             setIntraOpNumThreads(max(2, min(4, Runtime.getRuntime().availableProcessors())))
         }
         session = env.createSession(ModelManager.modelFile(context, model).absolutePath, options)
-        require(session.inputNames.isNotEmpty() && session.outputNames.isNotEmpty()) { "Invalid GFPGAN model tensors" }
+        require(session.inputNames.isNotEmpty() && session.outputNames.isNotEmpty()) { "Invalid ${model.title} model tensors" }
+        if (model == ModelArchitecture.RESTORE_FORMER_PLUS_PLUS) {
+            require("input" in session.inputNames && "2359" in session.outputNames) {
+                "RestoreFormer++ ONNX tensor names do not match the supported model export."
+            }
+        }
     }
 
     suspend fun restore(input: Bitmap, onProgress: (Int) -> Unit): Bitmap = withContext(Dispatchers.Default) {
@@ -143,9 +148,19 @@ class FaceRestorationEngine(context: Context, model: ModelArchitecture = ModelAr
         fb.rewind()
         val tensor = OnnxTensor.createTensor(env, fb, longArrayOf(1, 3, 512, 512))
         tensor.use {
-            session.run(mapOf(session.inputNames.first() to it)).use { result ->
+            val outputs = if (model == ModelArchitecture.RESTORE_FORMER_PLUS_PLUS) {
+                setOf("2359")
+            } else {
+                null
+            }
+            val runResult = if (outputs == null) {
+                session.run(mapOf(session.inputNames.first() to it))
+            } else {
+                session.run(mapOf("input" to it), outputs)
+            }
+            runResult.use { result ->
                 val outTensor = result[0] as? OnnxTensor
-                    ?: throw IllegalStateException("Unsupported GFPGAN output type: ${result[0].javaClass.simpleName}")
+                    ?: throw IllegalStateException("Unsupported ${model.title} output type: ${result[0].javaClass.simpleName}")
                 val out = outTensor.floatBuffer
                 val pixels = IntArray(plane)
                 for (i in 0 until plane) {
