@@ -327,15 +327,21 @@ class MainActivity : Activity() {
         enhanceButton.isEnabled = false
         progress.visibility = View.VISIBLE
         progress.progress = 0
-        status.text = "Detecting and restoring faces on device…"
+        val modelForRun = selectedFaceModel
+        status.text = "Running ${modelForRun.title} on device…"
         scope.launch {
             try {
                 val engine = synchronized(this@MainActivity) {
                     faceEngine ?: FaceRestorationEngine(this@MainActivity, selectedFaceModel).also { faceEngine = it }
                 }
+                val startedAt = android.os.SystemClock.elapsedRealtime()
                 val result = engine.restore(input) { pct ->
-                    runOnUiThread { progress.progress = pct; status.text = "Restoring faces: $pct%" }
+                    runOnUiThread {
+                        progress.progress = pct
+                        status.text = "${modelForRun.title}: restoring faces $pct%"
+                    }
                 }
+                val elapsedSeconds = (android.os.SystemClock.elapsedRealtime() - startedAt) / 1000f
                 enhanced?.recycle()
                 enhanced = result
                 preview.setImageBitmap(result)
@@ -344,7 +350,7 @@ class MainActivity : Activity() {
                 compareSeek.progress = 50
                 dimensions.text = "Original: ${input.width} × ${input.height}     Face restored: ${result.width} × ${result.height}"
                 saveButton.isEnabled = true
-                status.text = "Face restoration complete. Compare and save."
+                status.text = "${modelForRun.title} complete in ${"%.1f".format(elapsedSeconds)} s. Compare and save."
             } catch (e: Exception) {
                 status.text = "Face restoration failed: ${e.message}"
             } finally {
