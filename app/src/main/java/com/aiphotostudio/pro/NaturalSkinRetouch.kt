@@ -74,29 +74,34 @@ class NaturalSkinRetouch : AutoCloseable {
                         if (distance >= 1f) continue
 
                         val i = y * region.width() + x
-                        val samples = intArrayOf(
-                            source[i - region.width() - 1], source[i - region.width()],
-                            source[i - region.width() + 1], source[i - 1], source[i],
-                            source[i + 1], source[i + region.width() - 1],
-                            source[i + region.width()], source[i + region.width() + 1]
-                        )
+                        val n0 = source[i - region.width() - 1]
+                        val n1 = source[i - region.width()]
+                        val n2 = source[i - region.width() + 1]
+                        val n3 = source[i - 1]
+                        val original = source[i]
+                        val n5 = source[i + 1]
+                        val n6 = source[i + region.width() - 1]
+                        val n7 = source[i + region.width()]
+                        val n8 = source[i + region.width() + 1]
                         var red = 0
                         var green = 0
                         var blue = 0
-                        for (sample in samples) {
+                        var neighborLum = 0
+                        val neighbors = intArrayOf(n0, n1, n2, n3, n5, n6, n7, n8)
+                        for (sample in neighbors) {
                             red += (sample shr 16) and 255
                             green += (sample shr 8) and 255
                             blue += sample and 255
+                            neighborLum += ((((sample shr 16) and 255) * 3) +
+                                (((sample shr 8) and 255) * 6) + (sample and 255)) / 10
                         }
-                        val blurred = Color.rgb(red / 9, green / 9, blue / 9)
-                        // Fade toward the jaw/edge; keep the nose/eyes texture by
-                        // reducing the blend near strong local luminance changes.
-                        val original = source[i]
+                        val blurred = Color.rgb((red + ((original shr 16) and 255)) / 9,
+                            (green + ((original shr 8) and 255)) / 9,
+                            (blue + (original and 255)) / 9)
+                        // Preserve high-contrast facial details without allocating per-pixel collections.
                         val centerLum = (((original shr 16) and 255) * 3 +
                             ((original shr 8) and 255) * 6 + (original and 255)) / 10
-                        val edgeLum = samples.filterIndexed { index, _ -> index != 4 }
-                            .map { (((it shr 16) and 255) * 3 + ((it shr 8) and 255) * 6 + (it and 255)) / 10 }
-                            .average().toInt()
+                        val edgeLum = neighborLum / 8
                         val edgePreserve = (1f - kotlin.math.abs(centerLum - edgeLum) / 72f).coerceIn(0.18f, 1f)
                         val feather = ((1f - distance) / 0.22f).coerceIn(0f, 1f)
                         val alpha = amount * edgePreserve * feather
