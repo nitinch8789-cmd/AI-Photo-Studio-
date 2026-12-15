@@ -44,6 +44,11 @@ class MainActivity : Activity() {
     private lateinit var skinRetouchButton: Button
     private lateinit var skinStrengthSeek: SeekBar
     private lateinit var skinStrengthLabel: TextView
+    private lateinit var exposureSeek: SeekBar
+    private lateinit var contrastSeek: SeekBar
+    private lateinit var saturationSeek: SeekBar
+    private lateinit var warmthSeek: SeekBar
+    private lateinit var colorGradeButton: Button
     @Volatile private var skinRetouchEngine: NaturalSkinRetouch? = null
     @Volatile private var faceEngine: FaceRestorationEngine? = null
     private var savedResultUri: Uri? = null
@@ -198,6 +203,48 @@ class MainActivity : Activity() {
         }
         skinCard.addView(skinRetouchButton)
         body.addView(skinCard)
+
+        body.addView(sectionHeading("PRO COLOR LAB", "Lightroom-style tonal and color controls"))
+        val colorCard = panel()
+        fun addColorSlider(caption: String, initial: Int, onValue: (Int) -> Unit): SeekBar {
+            colorCard.addView(label(caption))
+            val valueLabel = TextView(this).apply {
+                text = "$caption  •  $initial"
+                textSize = 11f
+                setTextColor(0xFFB8BCD0.toInt())
+            }
+            colorCard.addView(valueLabel)
+            return SeekBar(this).apply {
+                max = 200
+                progress = initial + 100
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) {
+                        val amount = value - 100
+                        valueLabel.text = "$caption  •  $amount"
+                        onValue(amount)
+                    }
+                    override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                    override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+                })
+                colorCard.addView(this)
+            }
+        }
+        exposureSeek = addColorSlider("EXPOSURE", 0) {}
+        contrastSeek = addColorSlider("CONTRAST", 0) {}
+        saturationSeek = addColorSlider("SATURATION", 0) {}
+        warmthSeek = addColorSlider("WARMTH", 0) {}
+        colorGradeButton = actionButton("Apply color grade") { applyColorGrade() }.apply {
+            setBackgroundColor(0xFF7457E8.toInt())
+            isEnabled = false
+        }
+        colorCard.addView(colorGradeButton)
+        colorCard.addView(actionButton("Reset color controls") {
+            exposureSeek.progress = 100
+            contrastSeek.progress = 100
+            saturationSeek.progress = 100
+            warmthSeek.progress = 100
+        })
+        body.addView(colorCard)
 
         body.addView(sectionHeading("BEFORE  /  AFTER", "Drag the handle to compare your result"))
         val compareCard = panel()
@@ -442,6 +489,67 @@ class MainActivity : Activity() {
                 skinRetouchButton.isEnabled = original != null
                 faceRestoreButton.isEnabled = ModelManager.isDownloaded(this@MainActivity, selectedFaceModel)
                 enhanceButton.isEnabled = ModelManager.isDownloaded(this@MainActivity, model)
+            }
+        }
+    }
+
+    private fun applyColorGrade() {
+        val input = original ?: run { status.text = "Choose a photo first."; return }
+        colorGradeButton.isEnabled = false
+        saveButton.isEnabled = false
+        progress.visibility = View.VISIBLE
+        status.text = "Applying professional color grade on device…"
+        val exposure = exposureSeek.progress - 100
+        val contrast = contrastSeek.progress - 100
+        val saturation = saturationSeek.progress - 100
+        val warmth = warmthSeek.progress - 100
+        scope.launch {
+            var result: Bitmap? = null
+            try {
+                result = withContext(Dispatchers.Default) {
+                    val pixels = IntArray(input.width * input.height)
+                    input.getPixels(pixels, 0, input.width, 0, 0, input.width, input.height)
+                    val exposureFactor = Math.pow(2.0, exposure / 100.0 * 1.5).toFloat()
+                    val contrastFactor = (259f * (contrast + 255f)) / (255f * (259f - contrast))
+                    val saturationFactor = 1f + saturation / 100f
+                    val warm = warmth * 0.42f
+                    for (i in pixels.indices) {
+                        val color = pixels[i]
+                        val a = (color ushr 24) and 255
+                        var r = ((color shr 16) and 255) * exposureFactor
+                        var g = ((color shr 8) and 255) * exposureFactor
+                        var b = (color and 255) * exposureFactor
+                        r = (contrastFactor * (r - 128f) + 128f) + warm
+                        g = (contrastFactor * (g - 128f) + 128f) + warm * 0.08f
+                        b = (contrastFactor * (b - 128f) + 128f) - warm
+                        val luma = 0.2126f * r + 0.7152f * g + 0.0722f * b
+                        r = luma + (r - luma) * saturationFactor
+                        g = luma + (g - luma) * saturationFactor
+                        b = luma + (b - luma) * saturationFactor
+                        val ri = r.toInt().coerceIn(0, 255)
+                        val gi = g.toInt().coerceIn(0, 255)
+                        val bi = b.toInt().coerceIn(0, 255)
+                        pixels[i] = (a shl 24) or (ri shl 16) or (gi shl 8) or bi
+                    }
+                    Bitmap.createBitmap(input.width, input.height, Bitmap.Config.ARGB_8888).also {
+                        it.setPixels(pixels, 0, input.width, 0, 0, input.width, input.height)
+                    }
+                }
+                enhanced?.recycle()
+                enhanced = result
+                preview.setImageBitmap(result)
+                compareView.before = input
+                compareView.after = result
+                compareSeek.progress = 50
+                dimensions.text = "Original: ${input.width} × ${input.height}     Color graded: ${result.width} × ${result.height}"
+                saveButton.isEnabled = true
+                status.text = "Color grade applied. Adjust sliders and apply again to compare a new look."
+            } catch (e: Exception) {
+                result?.recycle()
+                status.text = "Color grading failed: ${e.message}"
+            } finally {
+                progress.visibility = View.GONE
+                colorGradeButton.isEnabled = original != null
             }
         }
     }
